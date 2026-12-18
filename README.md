@@ -67,16 +67,15 @@ State lives in the install folder: `config/` (token, settings), `data/` (passkey
 
 ### Reaching it from other devices (HTTPS)
 
-Passkeys need a secure context. `http://localhost` works as is. For a phone or another computer, put HTTPS in front, for
-example [Tailscale Serve](https://tailscale.com/kb/1242/tailscale-serve) (private to your tailnet):
+Passkeys need a secure context. `http://localhost` works as is. To use the admin from a phone or another computer,
+serve it over HTTPS with any reverse proxy or tunnel, for example [Caddy](https://caddyserver.com):
 
 ```bash
-tailscale serve --bg --https=8444 http://127.0.0.1:8800
-./install.sh --origin https://<host>.<tailnet>.ts.net:8444
+caddy reverse-proxy --from admin.example.com --to 127.0.0.1:8800
+./install.sh --origin https://admin.example.com
 ```
 
-Any reverse proxy works; keep `ADMIN_ORIGIN` equal to the public URL. Only the admin needs to be exposed: the engine
-listens on localhost.
+Keep `ADMIN_ORIGIN` equal to the public URL. Only the admin needs to be exposed: the engine listens on localhost.
 
 ## Engine API
 
@@ -95,7 +94,7 @@ transcript it is transcribed with Whisper. The API refuses to enroll a voice unl
 
 One administrator (anyone holding a registered passkey). Sessions are `HttpOnly`, `SameSite=Strict` cookies (`__Host-`
 prefixed over HTTPS) lasting 30 days; every non-GET request must carry this admin's `Origin`; the page is served with a
-strict CSP. Expose it only on a network you trust (a tailnet, a VPN) unless you are comfortable with a public passkey
+strict CSP. Prefer exposing it only on a network you trust (for example a VPN) unless you are comfortable with a public passkey
 login page. Only clone voices of people who agreed to it.
 
 ## Docker (admin only)

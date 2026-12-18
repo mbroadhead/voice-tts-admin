@@ -135,4 +135,4 @@ echo
 echo
 if [ $SERVICE = 1 ]; then echo "Logs: $ROOT/logs/   ·   the engine takes a minute to load its model after each start."
 else echo "Start everything with: $ROOT/$VTA start"; fi
-case "$ORIGIN" in http://localhost*) echo "To use it from a phone, put HTTPS in front (e.g. 'tailscale serve') and re-run: ./install.sh --origin https://<your-host>" ;; esac
+case "$ORIGIN" in http://localhost*) echo "To use it from a phone, serve it over HTTPS (any reverse proxy, see the README) and re-run: ./install.sh --origin https://<your-host>" ;; esac

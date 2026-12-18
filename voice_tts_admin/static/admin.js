@@ -322,17 +322,19 @@
     "the coffee is ready and the day can finally begin." };
   let readPool = null, lastRead = null;
   const words = (t) => t.split(/\s+/).filter(Boolean).length;
+  // About 15-25 s of reading: stop at the first line that ends a sentence or clause once there are 40+ words
+  // (never mid-clause because a word count ran out), or at a stanza break after 30; give up at 100 words.
   function excerpt(lines) {
-    const out = []; let n = 0;
-    for (const raw of lines) {
-      const line = raw.replace(/_/g, "").trim();          // PoetryDB marks italics with _x_
-      if (!line) { if (out.length && n >= 30) break; if (out.length) out.push(""); continue; }
+    const out = []; let n = 0, cut = false;
+    const clean = lines.map((l) => l.replace(/_/g, "").trim());          // PoetryDB marks italics with _x_
+    for (let i = 0; i < clean.length; i++) {
+      const line = clean[i];
+      if (!line) { if (out.length && n >= 30) { cut = true; break; } if (out.length) out.push(""); continue; }
       out.push(line); n += words(line);
-      if (n >= 40 && /[.!?;:]["'’”)]*$/.test(line)) break;     // end on a sentence when long enough
-      if (n >= 60) break;
+      if ((n >= 40 && /[.!?;:]["'’”)]*$/.test(line)) || n >= 100) { cut = clean.slice(i + 1).some(Boolean); break; }
     }
     while (out.length && !out[out.length - 1]) out.pop();
-    return n >= 25 && n <= 75 ? out.join("\n") : null;
+    return n >= 25 && n <= 120 ? { text: out.join("\n"), partial: cut } : null;
   }
   async function nextReading() {
     if (!readPool) {
@@ -343,8 +345,8 @@
           const key = `${p.title}|${p.author}`;
           if (seen.has(key)) continue;
           seen.add(key);
-          const text = excerpt(p.lines || []);
-          if (text) readPool.push({ title: p.title, author: p.author, text });
+          const ex = excerpt(p.lines || []);
+          if (ex) readPool.push({ title: p.title, author: p.author, text: ex.text, partial: ex.partial });
         }
       } catch { readPool = []; }
     }
@@ -352,7 +354,7 @@
     const pick = choices.length ? choices[Math.floor(Math.random() * choices.length)] : FALLBACK;
     lastRead = pick;
     $("read-text").textContent = pick.text;
-    $("read-by").textContent = pick.title ? `from “${pick.title}” by ${pick.author}` : "";
+    $("read-by").textContent = pick.title ? `${pick.partial ? "Excerpt from" : "From"} “${pick.title}” by ${pick.author}` : "";
     $("read-next").hidden = readPool.length < 2;
   }
   $("read-next").addEventListener("click", nextReading);

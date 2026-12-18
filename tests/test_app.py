@@ -245,3 +245,12 @@ def test_no_redirect_for_a_real_hostname(tmp_path, monkeypatch):
     from fastapi.testclient import TestClient
     with TestClient(appmod.app, base_url="http://127.0.0.1:8800", follow_redirects=False) as c:
         assert c.get("/").status_code == 200
+
+
+def test_bundled_poems_are_complete():
+    """Guards against truncated texts: the UI shows an excerpt, but the data must be the whole poem."""
+    from voice_tts_admin.readings import BUNDLED
+    counts = {p["title"]: len([line for line in p["lines"] if line]) for p in BUNDLED}
+    assert counts["Sonnet 18"] == 14 and counts["Ozymandias"] == 14
+    assert counts["I Wandered Lonely as a Cloud"] == 24 and counts["A Noiseless Patient Spider"] == 10
+    assert counts["\u201cHope\u201d is the thing with feathers"] == 12

@@ -27,7 +27,7 @@ from .readings import BUNDLED
 import httpx
 from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, Response, UploadFile
 from fastapi.staticfiles import StaticFiles
-from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, StreamingResponse
 from pydantic import BaseModel, Field
 from webauthn import (base64url_to_bytes, generate_authentication_options, generate_registration_options,
                       options_to_json, verify_authentication_response, verify_registration_response)
@@ -51,6 +51,9 @@ DATA = Path(os.environ.get("DATA_DIR") or ROOT / "data")
 CLIPS = DATA / "clips"
 STATIC = Path(__file__).parent / "static"
 
+LOOPBACK = {"localhost", "127.0.0.1", "[::1]", "::1"}
+ORIGIN_NETLOC = urlparse(ORIGIN).netloc
+ORIGIN_IS_LOOPBACK = (urlparse(ORIGIN).hostname or "") in LOOPBACK
 SECURE = ORIGIN.startswith("https://")          # plain http is only for localhost; browsers allow passkeys there
 COOKIE = "__Host-session" if SECURE else "session"      # the __Host- prefix requires Secure
 SESSION_DAYS = 30
@@ -286,8 +289,19 @@ CSP = ("default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' dat
 async def guard(request: Request, call_next):
     """Cookies are SameSite=Strict; on top of that, refuse any state-changing request that does not
     come from this admin's own pages. Also sets the security headers on every response."""
+    # Passkeys and cookies belong to one hostname, and localhost and 127.0.0.1 are different hostnames. When the
+    # configured origin is a loopback name and the page was opened on another loopback name, send the browser to
+    # the configured one (the #fragment of a setup link survives the redirect). Never done for real hostnames,
+    # so a reverse proxy that rewrites Host cannot cause a loop.
+    host = request.headers.get("host", "")
+    if (ORIGIN_IS_LOOPBACK and host != ORIGIN_NETLOC and host.rsplit(":", 1)[0] in LOOPBACK
+            and request.method in ("GET", "HEAD")):
+        return RedirectResponse(ORIGIN + request.url.path + (f"?{request.url.query}" if request.url.query else ""),
+                                status_code=307)
     if request.method not in ("GET", "HEAD") and request.headers.get("origin") != ORIGIN:
-        return JSONResponse({"detail": "cross-origin request refused"}, status_code=403)
+        return JSONResponse({"detail": f"cross-origin request refused: open the admin at {ORIGIN} "
+                                       f"(this page was opened at {request.headers.get('origin') or host})"},
+                            status_code=403)
     resp = await call_next(request)
     resp.headers["Content-Security-Policy"] = CSP
     resp.headers["X-Content-Type-Options"] = "nosniff"
@@ -590,6 +604,7 @@ async def delete_clip(cid: str, _=Depends(require_admin)):
 # ----------------------------------------------------------------------------- entry points (see cli.py)
 def serve(host: str, port: int) -> None:
     import uvicorn
+    print(f"[admin] open {ORIGIN}   (listening on {host}:{port})", flush=True)
     uvicorn.run(app, host=host, port=port, proxy_headers=True, forwarded_allow_ips="127.0.0.1", server_header=False)
 
 

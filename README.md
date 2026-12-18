@@ -72,7 +72,9 @@ State lives in the install folder: `config/` (token, settings), `data/` (passkey
 
 ### Reaching it from other devices (HTTPS)
 
-Passkeys need a secure context. `http://localhost` works as is. To use the admin from a phone or another computer,
+Passkeys need a secure context. `http://localhost` works as is. Passkeys and cookies belong to one hostname, and `localhost`
+and `127.0.0.1` count as different ones, so the admin redirects the loopback name you didn't configure to the one you did
+(use the URL that `serve`/`start` prints). To use the admin from a phone or another computer,
 serve it over HTTPS with any reverse proxy or tunnel, for example [Caddy](https://caddyserver.com):
 
 ```bash

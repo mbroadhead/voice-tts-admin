@@ -217,3 +217,29 @@ def test_http_localhost_uses_plain_cookie(tmp_path, monkeypatch):
     from voice_tts_admin import app as appmod
     appmod = importlib.reload(appmod)
     assert appmod.RP_ID == "localhost" and appmod.COOKIE == "session" and appmod.SECURE is False
+
+
+def test_loopback_aliases_redirect_to_the_configured_origin(tmp_path, monkeypatch):
+    """localhost vs 127.0.0.1 are different hosts to a passkey; the admin sends you to the configured one."""
+    monkeypatch.setenv("DATA_DIR", str(tmp_path)); monkeypatch.setenv("ADMIN_ORIGIN", "http://localhost:8800")
+    from voice_tts_admin import app as appmod
+    appmod = importlib.reload(appmod)
+    from fastapi.testclient import TestClient
+    with TestClient(appmod.app, base_url="http://127.0.0.1:8800", follow_redirects=False) as c:
+        r = c.get("/?x=1")
+        assert r.status_code == 307 and r.headers["location"] == "http://localhost:8800/?x=1"
+        assert c.get("/api/auth/state").headers["location"] == "http://localhost:8800/api/auth/state"
+        r = c.post("/api/auth/logout", headers={"origin": "http://127.0.0.1:8800"})
+        assert r.status_code == 403 and "http://localhost:8800" in r.json()["detail"]
+    with TestClient(appmod.app, base_url="http://localhost:8800", follow_redirects=False) as c:
+        assert c.get("/").status_code == 200
+
+
+def test_no_redirect_for_a_real_hostname(tmp_path, monkeypatch):
+    """Behind a reverse proxy that rewrites Host to 127.0.0.1 there must be no redirect (and so no loop)."""
+    monkeypatch.setenv("DATA_DIR", str(tmp_path)); monkeypatch.setenv("ADMIN_ORIGIN", "https://admin.example.test")
+    from voice_tts_admin import app as appmod
+    appmod = importlib.reload(appmod)
+    from fastapi.testclient import TestClient
+    with TestClient(appmod.app, base_url="http://127.0.0.1:8800", follow_redirects=False) as c:
+        assert c.get("/").status_code == 200

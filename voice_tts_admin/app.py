@@ -44,7 +44,7 @@ from webauthn.helpers.structs import (AuthenticatorSelectionCriteria, PublicKeyC
 ORIGIN = os.environ.get("ADMIN_ORIGIN", "http://localhost:8800").rstrip("/")
 RP_ID = os.environ.get("RP_ID") or urlparse(ORIGIN).hostname or "localhost"
 RP_NAME = os.environ.get("RP_NAME", "voice-tts admin")
-TTS_URL = os.environ.get("TTS_URL", "http://127.0.0.1:8765").rstrip("/")
+TTS_URL = os.environ.get("TTS_URL", f"http://127.0.0.1:{os.environ.get('TTS_PORT', '8765')}").rstrip("/")
 TTS_TOKEN = os.environ.get("TTS_TOKEN", "").strip()
 TTS_TOKEN_FILE = Path(os.environ.get("TTS_TOKEN_FILE") or ROOT / "config" / "api_token")
 DATA = Path(os.environ.get("DATA_DIR") or ROOT / "data")

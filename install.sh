@@ -138,6 +138,7 @@ if [ ! -f config/env ]; then
 ADMIN_ORIGIN=$ORIGIN
 #HOST=127.0.0.1
 #PORT=8800
+#TTS_PORT=8765          # engine port; the admin follows it unless TTS_URL is set
 #TTS_URL=http://127.0.0.1:8765
 #TTS_MODEL=Qwen/Qwen3-TTS-12Hz-1.7B-Base
 #TTS_DEVICE=mps          # mps | cuda:0 | cpu (default: best available)
@@ -211,7 +212,7 @@ if [ $ENGINE = 1 ] && [ $MCP = 1 ]; then
   echo
   echo "MCP is on. Connect Claude Code to the engine (it must be running):"
   echo
-  echo "    claude mcp add --transport http voice-tts http://127.0.0.1:8765/mcp --header \"Authorization: Bearer \$(cat $ROOT/config/api_token)\""
+  echo "    $ROOT/$VTA mcp-add      # uses TTS_PORT and the token from config/; --name to pick another name"
   echo
   echo "Put videos/audio you want transcribed in $ROOT/media (or set TTS_MEDIA_DIRS in config/env)."
 fi

@@ -254,3 +254,13 @@ def test_bundled_poems_are_complete():
     assert counts["Sonnet 18"] == 14 and counts["Ozymandias"] == 14
     assert counts["I Wandered Lonely as a Cloud"] == 24 and counts["A Noiseless Patient Spider"] == 10
     assert counts["\u201cHope\u201d is the thing with feathers"] == 12
+
+
+def test_env_file_values_drop_inline_comments():
+    from voice_tts_admin import env_value
+    assert env_value(" 9000   # engine port") == "9000"
+    assert env_value("mps\t# device") == "mps"
+    assert env_value('"a # not a comment"  # but this is') == "a # not a comment"
+    assert env_value("'x'") == "x"
+    assert env_value("http://h/#frag") == "http://h/#frag"
+    assert env_value("") == ""

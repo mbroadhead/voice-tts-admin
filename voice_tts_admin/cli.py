@@ -67,6 +67,23 @@ def cmd_doctor(a):
     print("audio looks sane" if np.isfinite(wav).all() and np.abs(wav).max() > 0.01 else "WARNING: audio is silent or non-finite")
 
 
+def cmd_mcp_add(a):
+    """Register this engine's MCP endpoint with Claude Code, using the port and token from config/env."""
+    port = int(os.environ.get("TTS_PORT", "8765"))
+    tok = os.environ.get("TTS_API_TOKEN") or ""
+    f = os.environ.get("TTS_API_TOKEN_FILE") or str(ROOT / "config" / "api_token")
+    if not tok and os.path.isfile(f):
+        tok = open(f).read().strip()
+    if not tok:
+        sys.exit(f"no API token: set TTS_API_TOKEN or create {f} (install.sh does this)")
+    cmd = ["claude", "mcp", "add", "--transport", "http", "--scope", a.scope, a.name,
+           f"http://127.0.0.1:{port}/mcp", "--header", f"Authorization: Bearer {tok}"]
+    try:
+        sys.exit(subprocess.call(cmd))
+    except FileNotFoundError:
+        sys.exit("the claude command is not on PATH; install Claude Code first")
+
+
 def cmd_start(a):
     """Run the engine and the admin together (foreground; Ctrl-C stops both)."""
     eng = subprocess.Popen([sys.executable, "-m", "voice_tts_admin", "engine"])
@@ -96,6 +113,9 @@ def main(argv=None):
     add("engine", cmd_engine, "run the speech engine (REST API)", os.environ.get("TTS_HOST", "127.0.0.1"), int(os.environ.get("TTS_PORT", "8765")))
     add("start", cmd_start, "run engine + admin together in the foreground", os.environ.get("HOST", "127.0.0.1"), int(os.environ.get("PORT", "8800"))) \
         .add_argument("--reload", action="store_true", help="restart the admin (not the engine) when its code changes")
+    p = add("mcp-add", cmd_mcp_add, "register the engine's MCP endpoint with Claude Code (port and token from config/env)")
+    p.add_argument("--name", default="voice-tts")
+    p.add_argument("--scope", default="user", choices=("local", "user", "project"))
     add("setup-link", cmd_setup_link, "print a one-time link that registers the first passkey")
     add("download-models", cmd_download_models, "download the TTS and speech-to-text models")
     add("doctor", cmd_doctor, "check this machine can run the engine; time a synthesis").add_argument("--voice")

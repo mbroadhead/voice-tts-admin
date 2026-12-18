@@ -17,7 +17,15 @@ def _load_env_file() -> None:
         line = line.strip()
         if line and not line.startswith("#") and "=" in line:
             k, v = line.split("=", 1)
-            os.environ.setdefault(k.strip(), v.strip().strip("\"'"))
+            os.environ.setdefault(k.strip(), env_value(v))
+
+
+def env_value(v: str) -> str:
+    """A config/env value: a quoted value is taken as is; otherwise a ` #` comment after it is dropped."""
+    v = v.strip()
+    if v[:1] in ("'", '"') and v[0] in v[1:]:
+        return v[1:v.index(v[0], 1)]
+    return v.split(" #", 1)[0].split("\t#", 1)[0].strip()
 
 
 _load_env_file()

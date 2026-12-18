@@ -47,6 +47,7 @@ Linux without an NVIDIA GPU of at least 8 GB (AMD/ROCm is not supported by this 
 |---|---|
 | `voice-tts-admin start` | run engine + admin in the foreground |
 | `voice-tts-admin serve` / `engine` | run just the admin / just the engine |
+| `voice-tts-admin mcp-add` | register the engine's MCP endpoint with Claude Code |
 | `voice-tts-admin setup-link` | print a one-time link that registers a passkey (use it again if you lose every passkey) |
 | `voice-tts-admin download-models` | fetch the TTS and speech-to-text models (resumable) |
 | `voice-tts-admin doctor [--voice NAME]` | check the device, then time a synthesis |
@@ -59,7 +60,7 @@ Linux without an NVIDIA GPU of at least 8 GB (AMD/ROCm is not supported by this 
 |---|---|---|
 | `ADMIN_ORIGIN` | `http://localhost:8800` | The exact URL you open the admin at, no path. Passkeys are bound to its hostname, and writes from any other origin are refused. |
 | `HOST`, `PORT` | `127.0.0.1`, `8800` | admin listen address |
-| `TTS_URL` | `http://127.0.0.1:8765` | where the admin reaches the engine |
+| `TTS_URL` | `http://127.0.0.1:$TTS_PORT` | where the admin reaches the engine |
 | `TTS_HOST`, `TTS_PORT` | `127.0.0.1`, `8765` | engine listen address |
 | `TTS_TOKEN` / `TTS_TOKEN_FILE` | `config/api_token` | the admin's token for the engine |
 | `TTS_API_TOKEN` / `TTS_API_TOKEN_FILE` | `config/api_token` | the token the engine accepts |
@@ -89,12 +90,15 @@ Keep `ADMIN_ORIGIN` equal to the public URL. Only the admin needs to be exposed:
 ## Let an AI agent dub video or replace audio (MCP, optional)
 
 Install with `./install.sh --mcp` (or `pip install -e '.[engine,mcp]'`). The engine then also serves
-[MCP](https://modelcontextprotocol.io) at `http://127.0.0.1:8765/mcp`, behind the same bearer token. Connect Claude Code:
+[MCP](https://modelcontextprotocol.io) at `http://127.0.0.1:8765/mcp` (the port is `TTS_PORT`), behind the same bearer
+token. Connect Claude Code:
 
 ```bash
-claude mcp add --transport http voice-tts http://127.0.0.1:8765/mcp \
-  --header "Authorization: Bearer $(cat config/api_token)"
+.venv/bin/voice-tts-admin mcp-add     # --name NAME (default voice-tts), --scope local|user|project (default user)
 ```
+
+It runs `claude mcp add` with the engine's URL and token from `config/`, so it follows `TTS_PORT`. Run it again after
+changing the port (`claude mcp remove voice-tts -s user` first).
 
 | Tool | |
 |---|---|

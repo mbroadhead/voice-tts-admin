@@ -5,37 +5,58 @@
   POST   /voices                    enroll (multipart: name, audio, transcript?, description?, consent=true, replace?)
   PATCH  /voices/{name}             {"description"?, "public"?, "public_label"?, "public_description"?}
   DELETE /voices/{name}
-  POST   /tts                       {"text", "voice", "language"?, "seed"?} -> audio/wav (X-Audio-Duration header)
+  POST   /tts                       {"text", "voice"?, "language"?, "speed"?, "max_duration"?, "seed"?} -> audio/wav
+  POST   /tts/segments              {"segments":[{"id","text","max_duration"}], "voice"?, ...} -> JSON list with file URLs
+  POST   /transcribe                multipart audio/video file -> {"duration_s", "segments":[{"start","end","text"}]}
+  GET    /files/{id}.wav            generated audio (random id, no auth, expires after 24 h)
   GET    /poems                     reserved (this engine keeps no poem library): always empty
+  /mcp                              MCP over HTTP, if installed with the `mcp` extra (see mcp_tools.py)
 
-Everything except /health needs "Authorization: Bearer <token>" (TTS_API_TOKEN, or the file TTS_API_TOKEN_FILE,
-default config/api_token).
+Everything except /health and /files/* needs "Authorization: Bearer <token>" (TTS_API_TOKEN, or the file
+TTS_API_TOKEN_FILE, default config/api_token).
 """
 from __future__ import annotations
 
-import os, secrets, tempfile, time, uuid
+import contextlib, os, re, secrets, tempfile
 from contextlib import asynccontextmanager
 from pathlib import Path
 
 import anyio
-import soundfile as sf
 from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel, Field
+from starlette.background import BackgroundTask
 
 from .. import ROOT
 from . import core as E
+from .service import MAX_SEGMENTS, MAX_TEXT, FILE_TTL_HOURS, Service, ServiceError
 
 TOKEN_FILE = Path(os.environ.get("TTS_API_TOKEN_FILE", ROOT / "config" / "api_token"))
 OUT_DIR = Path(os.environ.get("TTS_OUT_DIR", ROOT / "cache" / "out"))
-MAX_TEXT = 5000
+MAX_UPLOAD = 2 * 1024 ** 3                 # media uploads for /transcribe (a video can be large)
 ENGINE = E.Engine()
 
 
 class TTSRequest(BaseModel):
     text: str = Field(min_length=1, max_length=MAX_TEXT)
-    voice: str
+    voice: str | None = None
     language: str = "English"
+    speed: float = 1.0
+    max_duration: float | None = None
+    seed: int | None = None
+
+
+class Segment(BaseModel):
+    text: str
+    id: str | None = None
+    max_duration: float | None = None
+
+
+class SegmentsRequest(BaseModel):
+    segments: list[Segment] = Field(min_length=1, max_length=MAX_SEGMENTS)
+    voice: str | None = None
+    language: str = "English"
+    speed: float = 1.0
     seed: int | None = None
 
 
@@ -53,23 +74,49 @@ def load_token() -> bytes:
     return b"Bearer " + tok.encode()
 
 
-def build_app(load_model: bool = True) -> FastAPI:
+def media_dirs() -> list[Path]:
+    extra = [Path(d) for d in os.environ.get("TTS_MEDIA_DIRS", "").split(os.pathsep) if d]
+    return [ROOT / "media", *extra]
+
+
+def fail(e: ServiceError):
+    return HTTPException(e.status, str(e))
+
+
+def build_app(load_model: bool = True, public_url: str | None = None) -> FastAPI:
     token = load_token()
+    public_url = public_url or os.environ.get("TTS_PUBLIC_URL") or "http://127.0.0.1:8765"
+    service = Service(ENGINE, OUT_DIR, public_url, media_dirs())
+
+    mcp = mcp_app = None
+    if os.environ.get("TTS_MCP", "1") != "0":
+        try:
+            from . import mcp_tools
+        except ImportError:
+            pass                                    # the optional `mcp` extra is not installed
+        else:
+            hosts = ["127.0.0.1", "127.0.0.1:*", "localhost", "localhost:*", "[::1]:*"]
+            hosts += [h for h in os.environ.get("TTS_ALLOWED_HOSTS", "").split(",") if h]
+            mcp, mcp_app = mcp_tools.build(service, hosts)
 
     @asynccontextmanager
     async def lifespan(app):
         OUT_DIR.mkdir(parents=True, exist_ok=True)
         E.VOICES_DIR.mkdir(parents=True, exist_ok=True)
+        (ROOT / "media").mkdir(exist_ok=True)
         if load_model:
             secs = await anyio.to_thread.run_sync(ENGINE.load)
             print(f"[engine] {ENGINE.model_id} on {E.describe_device(ENGINE.device)} loaded in {secs:.1f}s", flush=True)
-        yield
+        print(f"[engine] MCP at {public_url}/mcp" if mcp else "[engine] MCP not enabled (pip install '.[mcp]')", flush=True)
+        async with (mcp.session_manager.run() if mcp else contextlib.nullcontext()):
+            yield
 
     app = FastAPI(title="voice-tts engine", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
 
     @app.middleware("http")
     async def auth(request: Request, call_next):
-        if request.url.path != "/health":
+        p = request.url.path
+        if p != "/health" and not p.startswith("/files/"):
             if not secrets.compare_digest(request.headers.get("authorization", "").encode(), token):
                 return JSONResponse({"detail": "missing or bad bearer token"}, status_code=401,
                                     headers={"WWW-Authenticate": "Bearer"})
@@ -86,7 +133,7 @@ def build_app(load_model: bool = True) -> FastAPI:
     async def health():
         return {"ok": ENGINE.model is not None, "model": ENGINE.model_id,
                 "gpu": E.describe_device(ENGINE.device) if ENGINE.device else None,
-                "voices": len(E.list_voices())}
+                "voices": len(E.list_voices()), "mcp": mcp is not None}
 
     @app.get("/voices")
     async def voices():
@@ -117,27 +164,52 @@ def build_app(load_model: bool = True) -> FastAPI:
         return {"deleted": name}
 
     @app.post("/tts")
-    async def tts(req: TTSRequest):
-        known(req.voice)
-        if not req.text.strip():
-            raise HTTPException(400, "empty text")
-        t0 = time.time()
-        wav = (await anyio.to_thread.run_sync(
-            lambda: ENGINE.synth([req.text], req.voice, language=req.language, seed=req.seed)))[0]
-        path = OUT_DIR / f"{uuid.uuid4().hex}.wav"
-        sf.write(path, wav, E.SR)
-        dur = len(wav) / E.SR
-        print(f"[tts] {req.voice}: {dur:.1f}s audio in {time.time()-t0:.1f}s", flush=True)
-        return FileResponse(path, media_type="audio/wav", headers={"X-Audio-Duration": f"{dur:.3f}"},
-                            background=_remove(path))
+    async def tts(req: TTSRequest, format: str = "wav"):
+        try:
+            meta = (await service.synth([req.text], req.voice, req.language, req.seed, req.speed, [req.max_duration]))[0]
+        except ServiceError as e:
+            raise fail(e)
+        if format == "json":
+            return meta
+        return FileResponse(meta["path"], media_type="audio/wav",
+                            headers={"X-Audio-Duration": f"{meta['duration_s']:.3f}", "X-Audio-Url": meta["url"]})
+
+    @app.post("/tts/segments")
+    async def tts_segments(req: SegmentsRequest):
+        try:
+            metas = await service.synth([s.text for s in req.segments], req.voice, req.language, req.seed, req.speed,
+                                        [s.max_duration for s in req.segments])
+        except ServiceError as e:
+            raise fail(e)
+        return [{"id": s.id, "text": s.text, **m} for s, m in zip(req.segments, metas)]
+
+    @app.post("/transcribe")
+    async def transcribe(file: UploadFile = File(...)):
+        with tempfile.TemporaryDirectory() as td:
+            raw = Path(td) / "upload"
+            size = 0
+            with raw.open("wb") as f:
+                while chunk := await file.read(1 << 20):
+                    size += len(chunk)
+                    if size > MAX_UPLOAD:
+                        raise HTTPException(413, "file too large")
+                    f.write(chunk)
+            try:
+                return await service.transcribe(raw)
+            except ServiceError as e:
+                raise fail(e)
+
+    @app.get("/files/{fid}.wav")
+    async def get_file(fid: str):
+        path = OUT_DIR / f"{fid}.wav"
+        if not re.fullmatch(r"[0-9a-f]{32}", fid) or not path.is_file():
+            raise HTTPException(404, "not found (files expire after %g h)" % FILE_TTL_HOURS)
+        return FileResponse(path, media_type="audio/wav")
 
     @app.get("/poems")
     async def poems(voice: str | None = None, lines: bool = False):
         return {"voice": voice, "unplayed": 0, "pool_target": 0, "count": 0, "total_audio_s": 0, "poems": []}
 
+    if mcp_app is not None:
+        app.mount("/", mcp_app)          # serves /mcp; the routes above take precedence
     return app
-
-
-def _remove(path: Path):
-    from starlette.background import BackgroundTask
-    return BackgroundTask(lambda: path.unlink(missing_ok=True))

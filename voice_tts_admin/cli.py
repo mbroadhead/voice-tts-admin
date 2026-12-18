@@ -19,7 +19,9 @@ def cmd_setup_link(a):
 def cmd_engine(a):
     import uvicorn
     from .engine.server import build_app
-    uvicorn.run(build_app(), host=a.host, port=a.port, log_level="info")
+    shown = "127.0.0.1" if a.host in ("0.0.0.0", "::") else a.host
+    uvicorn.run(build_app(public_url=os.environ.get("TTS_PUBLIC_URL") or f"http://{shown}:{a.port}"),
+                host=a.host, port=a.port, log_level="info")
 
 
 def cmd_download_models(a):
@@ -39,6 +41,11 @@ def cmd_doctor(a):
     dev = E.pick_device()
     print(f"python {sys.version.split()[0]} · torch {torch.__version__} · device {dev} ({E.describe_device(dev)})")
     print(f"dtype {E.pick_dtype(dev)} · ffmpeg {'found' if shutil.which('ffmpeg') else 'MISSING (macOS: brew install ffmpeg)'}")
+    try:
+        import mcp  # noqa: F401
+        print("MCP: installed (served at /mcp)")
+    except ImportError:
+        print("MCP: not installed (optional: ./install.sh --mcp, or pip install '.[mcp]')")
     x = torch.randn(256, 256, device=dev, dtype=E.pick_dtype(dev))
     ok = bool(torch.isfinite(x @ x).all())
     print(f"matmul on {dev}: {'ok' if ok else 'NON-FINITE RESULT; try TTS_DTYPE=float32'}")

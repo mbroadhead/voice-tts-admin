@@ -104,16 +104,48 @@ _asr = None
 _asr_lock = threading.Lock()
 
 
+def _get_asr():
+    global _asr
+    from transformers import pipeline
+    if _asr is None:
+        _asr = pipeline("automatic-speech-recognition", model=ASR_MODEL, device="cpu")
+    return _asr
+
+
 def transcribe(wav_path: Path) -> str:
     """Whisper small.en on the CPU (keeps the accelerator free for TTS)."""
-    global _asr
     import librosa
-    from transformers import pipeline
     with _asr_lock:
-        if _asr is None:
-            _asr = pipeline("automatic-speech-recognition", model=ASR_MODEL, device="cpu")
         y, _ = librosa.load(str(wav_path), sr=16000)
-        return _asr(y)["text"].strip()
+        return _get_asr()(y)["text"].strip()
+
+
+def transcribe_timed(media_path: Path, max_minutes: float = 60.0) -> dict:
+    """Transcribe any audio/video file (anything ffmpeg can read) into timed segments:
+    {"duration_s", "segments": [{"start", "end", "text"}]}. English only (the small.en model)."""
+    import librosa
+    with tempfile.TemporaryDirectory() as td:
+        wav = Path(td) / "audio.wav"
+        try:
+            ffmpeg("-i", str(media_path), "-vn", "-ac", "1", "-ar", "16000", "-c:a", "pcm_s16le", str(wav))
+        except FileNotFoundError:
+            raise ValueError("ffmpeg is not installed on the server (macOS: brew install ffmpeg)")
+        except subprocess.CalledProcessError:
+            raise ValueError("could not read audio from that file")
+        dur = sf.info(wav).duration
+        if dur > max_minutes * 60:
+            raise ValueError(f"{dur/60:.0f} minutes of audio; the limit is {max_minutes:g} (TTS_MAX_TRANSCRIBE_MIN)")
+        y, _ = librosa.load(str(wav), sr=16000)
+    with _asr_lock:
+        out = _get_asr()(y, return_timestamps=True, chunk_length_s=30)
+    segs = []
+    for c in out.get("chunks", []):
+        text = c["text"].strip()
+        if not text:
+            continue
+        a, b = c["timestamp"]
+        segs.append({"start": round(a or 0.0, 2), "end": round(b if b is not None else dur, 2), "text": text})
+    return {"duration_s": round(dur, 2), "segments": segs}
 
 
 def enroll_voice(name: str, audio_path: Path, transcript: str | None = None, description: str = "") -> dict:

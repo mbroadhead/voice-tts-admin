@@ -7,6 +7,7 @@
 #                                 (default: no; the script ends with the command to start it yourself)
 #   ./install.sh --skip-models    do not download models now (the engine downloads them on first start)
 #   ./install.sh --uninstall-service   stop and remove the launchd/systemd units installed by --service, then exit
+#   ./install.sh --mcp            also install the MCP extra, so AI agents can use the engine (dub video, replace audio)
 #   ./install.sh --force          carry on even if the hardware check says the engine will not run
 # Everything lives inside this folder (.tools/, .venv/, cache/, config/, data/, voices/). Safe to re-run.
 set -euo pipefail
@@ -14,11 +15,11 @@ cd "$(dirname "$(readlink -f "$0" 2>/dev/null || echo "$0")")"
 ROOT=$PWD
 UV_VERSION=0.14.0
 PY_VERSION=3.12
-ORIGIN=http://localhost:8800 ENGINE=1 SERVICE=0 MODELS=1 FORCE=0 UNINSTALL=0
+ORIGIN=http://localhost:8800 ENGINE=1 SERVICE=0 MODELS=1 FORCE=0 UNINSTALL=0 MCP=0
 while [ $# -gt 0 ]; do case $1 in
-  --admin-only) ENGINE=0 ;; --service) SERVICE=1 ;; --uninstall-service) UNINSTALL=1 ;; --skip-models) MODELS=0 ;; --force) FORCE=1 ;;
+  --admin-only) ENGINE=0 ;; --service) SERVICE=1 ;; --uninstall-service) UNINSTALL=1 ;; --mcp) MCP=1 ;; --skip-models) MODELS=0 ;; --force) FORCE=1 ;;
   --origin) ORIGIN=${2:?--origin needs a URL}; shift ;;
-  -h|--help) sed -n '2,11p' "$0"; exit 0 ;;
+  -h|--help) sed -n '2,12p' "$0"; exit 0 ;;
   *) echo "unknown option: $1" >&2; exit 2 ;; esac; shift; done
 ORIGIN=${ORIGIN%/}
 say()  { printf '\n\033[1m==> %s\033[0m\n' "$*"; }
@@ -120,7 +121,8 @@ if [ ! -x .venv/bin/python ]; then
 fi
 if [ $ENGINE = 1 ]; then
   say "Installing the admin and the speech engine (PyTorch etc.: several GB, a few minutes)"
-  "$UV" pip install --python .venv/bin/python -e '.[engine]'
+  EXTRAS=engine; [ $MCP = 1 ] && EXTRAS=engine,mcp
+  "$UV" pip install --python .venv/bin/python -e ".[$EXTRAS]"
 else
   say "Installing the admin"
   "$UV" pip install --python .venv/bin/python -e .
@@ -128,7 +130,7 @@ fi
 VTA=.venv/bin/voice-tts-admin
 
 # ------------------------------------------------------------------ 3. config
-mkdir -p config data logs voices cache
+mkdir -p config data logs voices cache media
 if [ ! -f config/env ]; then
   cat > config/env <<CFG
 # Read by every voice-tts-admin command (variables already in the environment win).
@@ -205,4 +207,12 @@ fi
 echo
 echo "First visit: open this one-time link to create your passkey (valid 24 h):"
 "$VTA" setup-link
+if [ $ENGINE = 1 ] && [ $MCP = 1 ]; then
+  echo
+  echo "MCP is on. Connect Claude Code to the engine (it must be running):"
+  echo
+  echo "    claude mcp add --transport http voice-tts http://127.0.0.1:8765/mcp --header \"Authorization: Bearer \$(cat $ROOT/config/api_token)\""
+  echo
+  echo "Put videos/audio you want transcribed in $ROOT/media (or set TTS_MEDIA_DIRS in config/env)."
+fi
 case "$ORIGIN" in http://localhost*) echo; echo "To use it from a phone, serve it over HTTPS (any reverse proxy, see the README) and re-run: ./install.sh --origin https://<your-host>" ;; esac

@@ -11,3 +11,4 @@ config/
 voices/
 logs/
 cache/
+media/

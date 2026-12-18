@@ -34,7 +34,7 @@ Requirements: Apple Silicon Mac with 16 GB of unified memory or more (8 GB is to
 > whether the audio is sane. If audio is silent or garbled, set `TTS_DTYPE=float32` (or `TTS_DEVICE=cpu`) in `config/env`.
 
 Options: `--origin https://your-host` (the URL you open the admin at), `--admin-only` (no engine; point `TTS_URL` at one
-running elsewhere), `--service` (also install launchd/systemd units so it starts at login; off by default), `--uninstall-service` (stop and remove them; your data stays), `--skip-models`.
+running elsewhere), `--service` (also install launchd/systemd units so it starts at login; off by default), `--uninstall-service` (stop and remove them; your data stays), `--skip-models`, `--mcp` (also install the MCP extra, below).
 
 Before downloading anything, `install.sh` checks the hardware and stops with a list of reasons if the engine is unlikely to run:
 Intel Macs, a shell running under Rosetta, macOS older than 13, less than 12 GB of unified memory (16 GB is recommended),
@@ -64,6 +64,8 @@ Linux without an NVIDIA GPU of at least 8 GB (AMD/ROCm is not supported by this 
 | `TTS_TOKEN` / `TTS_TOKEN_FILE` | `config/api_token` | the admin's token for the engine |
 | `TTS_API_TOKEN` / `TTS_API_TOKEN_FILE` | `config/api_token` | the token the engine accepts |
 | `TTS_MODEL` | `Qwen/Qwen3-TTS-12Hz-1.7B-Base` | model to load |
+| `TTS_MEDIA_DIRS` | `media/` | extra folders (`:`-separated) the MCP `transcribe_audio` tool may read |
+| `TTS_PUBLIC_URL` | `http://127.0.0.1:8765` | base URL used in the clip links the engine returns |
 | `TTS_DEVICE`, `TTS_DTYPE` | auto, `bfloat16` | `mps`, `cuda:0`, `cpu`; `bfloat16`, `float16`, `float32` |
 | `DATA_DIR`, `TTS_VOICES_DIR` | `data/`, `voices/` | admin database and clips; enrolled voices |
 
@@ -84,6 +86,32 @@ caddy reverse-proxy --from admin.example.com --to 127.0.0.1:8800
 
 Keep `ADMIN_ORIGIN` equal to the public URL. Only the admin needs to be exposed: the engine listens on localhost.
 
+## Let an AI agent dub video or replace audio (MCP, optional)
+
+Install with `./install.sh --mcp` (or `pip install -e '.[engine,mcp]'`). The engine then also serves
+[MCP](https://modelcontextprotocol.io) at `http://127.0.0.1:8765/mcp`, behind the same bearer token. Connect Claude Code:
+
+```bash
+claude mcp add --transport http voice-tts http://127.0.0.1:8765/mcp \
+  --header "Authorization: Bearer $(cat config/api_token)"
+```
+
+| Tool | |
+|---|---|
+| `list_voices` | the enrolled voices |
+| `synthesize_speech` | speak one text; returns a WAV `url`, a local `path` and the duration |
+| `synthesize_segments` | many cues at once, each with an optional `max_duration`; a cue is sped up by at most 1.3x to fit, and `fits: false` means the text is too long for its slot |
+| `transcribe_audio` | timed segments `{start, end, text}` for an audio or video file (English, Whisper small.en) |
+
+A typical request: *"Replace the narration in `media/demo.mp4` with my voice."* The agent transcribes the file, rewrites
+the text if you ask it to, synthesizes each segment with `max_duration = end - start`, then places the clips at their start
+times and muxes them into the video with `ffmpeg`. `transcribe_audio` only reads files inside `media/` (or the folders in
+`TTS_MEDIA_DIRS`); from another machine upload the file with `POST /transcribe` instead. Generated clips are served at
+`/files/<random id>.wav` without a token (the id is unguessable) and are deleted after 24 hours.
+
+Limits: transcription is English only; long translations may not fit short gaps; there is no lip-sync. Only voices that
+were enrolled with the speaker's consent are available.
+
 ## Engine API
 
 All routes except `/health` need `Authorization: Bearer <token>`.
@@ -92,7 +120,10 @@ All routes except `/health` need `Authorization: Bearer <token>`.
 |---|---|
 | `GET /health` | status, device, voice count |
 | `GET /voices`, `POST /voices`, `PATCH /voices/{name}`, `DELETE /voices/{name}` | list; enroll (multipart: `name`, `audio`, `consent=true`, optional `transcript`, `description`); edit; delete |
-| `POST /tts` | `{"text", "voice", "language"?, "seed"?}` returns `audio/wav` |
+| `POST /tts` | `{"text", "voice"?, "language"?, "speed"?, "max_duration"?, "seed"?}` returns `audio/wav` (the voice may be omitted when only one is enrolled) |
+| `POST /tts/segments` | `{"segments": [{"id", "text", "max_duration"}], "voice"?}` returns a JSON list with a WAV `url` and `fits` per segment |
+| `POST /transcribe` | multipart `file` (audio or video) returns `{"duration_s", "segments": [{"start", "end", "text"}]}` |
+| `GET /files/{id}.wav` | a generated clip (no token; random id; expires after 24 h) |
 
 Enrolling clones a voice from one 3 to 30 second clip (10 to 20 seconds of clean speech is best); if you give no
 transcript it is transcribed with Whisper. The API refuses to enroll a voice unless `consent=true` is sent, confirming the speaker agreed.

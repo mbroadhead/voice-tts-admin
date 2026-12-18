@@ -19,6 +19,8 @@ engine = [
   "torch>=2.6", "torchaudio>=2.6", "qwen-tts==0.1.1", "transformers==4.57.3", "accelerate",
   "huggingface_hub", "librosa", "soundfile", "numpy",
 ]
+# an MCP endpoint (/mcp) on the engine, so AI agents can dub video / replace audio with your voices
+mcp = ["mcp==2.3.0"]
 test = ["pytest", "cbor2", "cryptography", "numpy", "soundfile"]
 
 [project.scripts]

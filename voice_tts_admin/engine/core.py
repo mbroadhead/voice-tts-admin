@@ -58,6 +58,16 @@ def sync(device: str) -> None:
         torch.mps.synchronize()
 
 
+def free_cache(device: str) -> None:
+    """Return the allocator's cached blocks to the system. Without this the cache keeps every request's peak;
+    on Apple silicon that memory is shared with everything else, so the engine grows to fill the machine."""
+    import torch
+    if device.startswith("cuda"):
+        torch.cuda.empty_cache()
+    elif device == "mps":
+        torch.mps.empty_cache()
+
+
 def memory_gb(device: str) -> float | None:
     """Memory held by tensors on the accelerator, in GB (None on the CPU)."""
     import torch
@@ -272,6 +282,7 @@ class Engine:
                 assert sr == SR, sr
                 wavs += [np.asarray(w, dtype=np.float32) for w in out]
             sync(self.device)
+            free_cache(self.device)
         gap = np.zeros(int(pause * SR), dtype=np.float32)
         result = []
         for i in range(len(texts)):

@@ -16,10 +16,13 @@ between has to hold a request open for minutes.
 """
 from __future__ import annotations
 
-import argparse, asyncio, hashlib, json, os, re, secrets, sqlite3, sys, time, uuid
+import asyncio, hashlib, json, os, re, secrets, sqlite3, sys, time, uuid
 from contextlib import asynccontextmanager, closing
 from pathlib import Path
 from urllib.parse import urlparse
+
+from . import ROOT
+from .readings import BUNDLED
 
 import httpx
 from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, Response, UploadFile
@@ -36,15 +39,15 @@ from webauthn.helpers.structs import (AuthenticatorSelectionCriteria, PublicKeyC
 #   ADMIN_ORIGIN    the exact URL people type to reach this admin, no path (passkeys are bound to its host)
 #   TTS_URL         the voice-tts server's base URL
 #   TTS_TOKEN       its bearer token, or TTS_TOKEN_FILE: a file holding it
-#   DATA_DIR        passkeys, sessions and generated clips live here
+#   DATA_DIR        passkeys, sessions and generated clips live here (default: <install dir>/data)
 #   HOST, PORT      where `voice-tts-admin serve` listens
 ORIGIN = os.environ.get("ADMIN_ORIGIN", "http://localhost:8800").rstrip("/")
 RP_ID = os.environ.get("RP_ID") or urlparse(ORIGIN).hostname or "localhost"
 RP_NAME = os.environ.get("RP_NAME", "voice-tts admin")
 TTS_URL = os.environ.get("TTS_URL", "http://127.0.0.1:8765").rstrip("/")
 TTS_TOKEN = os.environ.get("TTS_TOKEN", "").strip()
-TTS_TOKEN_FILE = Path(os.environ["TTS_TOKEN_FILE"]) if os.environ.get("TTS_TOKEN_FILE") else None
-DATA = Path(os.environ.get("DATA_DIR", "./data"))
+TTS_TOKEN_FILE = Path(os.environ.get("TTS_TOKEN_FILE") or ROOT / "config" / "api_token")
+DATA = Path(os.environ.get("DATA_DIR") or ROOT / "data")
 CLIPS = DATA / "clips"
 STATIC = Path(__file__).parent / "static"
 
@@ -163,7 +166,7 @@ CHALLENGES = Challenges()
 
 # ----------------------------------------------------------------------------- voice server
 def tts_client(timeout: float = 30) -> httpx.AsyncClient:
-    token = TTS_TOKEN or (TTS_TOKEN_FILE.read_text().strip() if TTS_TOKEN_FILE else "")
+    token = TTS_TOKEN or (TTS_TOKEN_FILE.read_text().strip() if TTS_TOKEN_FILE.is_file() else "")
     if not token:
         raise HTTPException(500, "no voice-server token: set TTS_TOKEN or TTS_TOKEN_FILE")
     return httpx.AsyncClient(base_url=TTS_URL, timeout=httpx.Timeout(timeout, connect=10),
@@ -531,7 +534,7 @@ async def readings(_=Depends(require_admin)):
         except HTTPException:
             poems = []
         READINGS.update(at=time.time() if poems else 0, poems=poems[:400])
-    return {"poems": READINGS["poems"]}
+    return {"poems": READINGS["poems"] + BUNDLED}
 
 
 READINGS: dict = {"at": 0, "poems": []}
@@ -584,24 +587,13 @@ async def delete_clip(cid: str, _=Depends(require_admin)):
     return {"deleted": cid}
 
 
-# ----------------------------------------------------------------------------- CLI
-def main(argv: list[str] | None = None) -> None:
-    ap = argparse.ArgumentParser(prog="voice-tts-admin", description=__doc__.split("\n")[0])
-    sub = ap.add_subparsers(dest="cmd", required=True)
-    sv = sub.add_parser("serve", help="run the admin (UI + API)")
-    sv.add_argument("--host", default=os.environ.get("HOST", "127.0.0.1"))
-    sv.add_argument("--port", type=int, default=int(os.environ.get("PORT", "8800")))
-    sub.add_parser("setup-link", help="print a one-time link that registers the first passkey")
-    args = ap.parse_args(argv)
-    if args.cmd == "setup-link":
-        init_db()
-        print(f"{ORIGIN}/#setup={new_setup_token()}")
-        print(f"(one use, valid {SETUP_HOURS} h; {passkey_count()} passkey(s) registered so far)", file=sys.stderr)
-    else:
-        import uvicorn
-        uvicorn.run(app, host=args.host, port=args.port, proxy_headers=True, forwarded_allow_ips="127.0.0.1",
-                    server_header=False)
+# ----------------------------------------------------------------------------- entry points (see cli.py)
+def serve(host: str, port: int) -> None:
+    import uvicorn
+    uvicorn.run(app, host=host, port=port, proxy_headers=True, forwarded_allow_ips="127.0.0.1", server_header=False)
 
 
-if __name__ == "__main__":
-    main()
+def print_setup_link() -> None:
+    init_db()
+    print(f"{ORIGIN}/#setup={new_setup_token()}")
+    print(f"(one use, valid {SETUP_HOURS} h; {passkey_count()} passkey(s) registered so far)", file=sys.stderr)

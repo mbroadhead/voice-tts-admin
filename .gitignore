@@ -6,3 +6,8 @@ data/
 .pytest_cache/
 dist/
 build/
+.tools/
+config/
+voices/
+logs/
+cache/

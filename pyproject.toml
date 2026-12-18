@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "voice-tts-admin"
-version = "0.1.0"
-description = "Passkey-protected web admin for a voice-tts server: speak text, manage voices."
+version = "0.2.0"
+description = "Voice-cloning text-to-speech (Qwen3-TTS) with a passkey-protected web admin; runs on Apple Silicon."
 readme = "README.md"
 requires-python = ">=3.10"
 license = { text = "MIT" }
@@ -14,10 +14,15 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-test = ["pytest", "cbor2", "cryptography"]
+# the speech engine (heavy: PyTorch, the Qwen3-TTS package); the admin alone needs none of it
+engine = [
+  "torch>=2.6", "torchaudio>=2.6", "qwen-tts==0.1.1", "transformers==4.57.3", "accelerate",
+  "huggingface_hub", "librosa", "soundfile", "numpy",
+]
+test = ["pytest", "cbor2", "cryptography", "numpy", "soundfile"]
 
 [project.scripts]
-voice-tts-admin = "voice_tts_admin.app:main"
+voice-tts-admin = "voice_tts_admin.cli:main"
 
 [tool.setuptools]
 packages = ["voice_tts_admin"]

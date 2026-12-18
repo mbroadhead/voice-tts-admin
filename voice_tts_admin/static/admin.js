@@ -260,13 +260,7 @@
     box.append(summary, list);
     api(`/api/admin/voices/${encodeURIComponent(v.name)}/poems`).then((d) => {
       const mins = Math.round(d.poems.reduce((t, p) => t + (p.duration_s || 0), 0) / 60);
-      if (!d.poems.length) {
-        summary.textContent = "Poems: none yet";
-        list.replaceWith(el("p", { class: "small muted", text: v.public_label
-          ? "Rendering has started: the first poems appear here within a few minutes (reload to check)."
-          : "Poems are rendered for public voices, and for every voice when the voice server restarts." }));
-        return;
-      }
+      if (!d.poems.length) { box.remove(); return; }      // this voice server keeps no poem library
       summary.textContent = `Poems: ${d.poems.length} (${mins} min of audio${d.unplayed ? `, ${d.unplayed} not played yet` : ""})`;
       list.replaceChildren(...d.poems.map((p) => poemRow(v, p)));
     }).catch((e) => { summary.textContent = `Poems: unavailable (${e.message})`; });

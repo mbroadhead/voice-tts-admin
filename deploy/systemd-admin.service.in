@@ -1,0 +1,13 @@
+[Unit]
+Description=voice-tts-admin admin
+After=network-online.target
+
+[Service]
+Environment=VTA_HOME=@ROOT@
+WorkingDirectory=@ROOT@
+ExecStart=@ROOT@/.venv/bin/voice-tts-admin serve
+Restart=on-failure
+RestartSec=15
+
+[Install]
+WantedBy=default.target

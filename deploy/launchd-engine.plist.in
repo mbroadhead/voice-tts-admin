@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+  <key>Label</key><string>local.voice-tts-admin.engine</string>
+  <key>ProgramArguments</key><array>
+    <string>@ROOT@/.venv/bin/voice-tts-admin</string><string>engine</string></array>
+  <key>WorkingDirectory</key><string>@ROOT@</string>
+  <key>EnvironmentVariables</key><dict>
+    <key>VTA_HOME</key><string>@ROOT@</string>
+    <key>PATH</key><string>/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin</string>
+  </dict>
+  <key>RunAtLoad</key><true/>
+  <key>KeepAlive</key><true/>
+  <key>ThrottleInterval</key><integer>15</integer>
+  <key>StandardOutPath</key><string>@ROOT@/logs/engine.log</string>
+  <key>StandardErrorPath</key><string>@ROOT@/logs/engine.log</string>
+</dict></plist>

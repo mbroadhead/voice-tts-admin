@@ -1,78 +1,118 @@
 # voice-tts-admin
 
-A small, passkey-protected web admin for a voice-tts server: a local voice-cloning text-to-speech service
-built on Qwen3-TTS that exposes a REST API (`/voices`, `/tts`, `/poems`, `/health`, bearer-token auth).
+Voice-cloning text-to-speech that bootstraps itself on a Mac, with a passkey-protected web admin.
 
-- **Speak**: type text, pick any enrolled voice, get a WAV (recent clips are kept, newest 200).
-- **Voices**: add a voice by recording in the browser (with a poem to read aloud) or uploading a clip, mark
-  voices public/private, browse each voice's poem library with audio, delete voices.
-- **Passkeys**: passkey-only sign-in (Face ID, Touch ID, Windows Hello, password managers). No passwords.
-
-It is a thin client: it talks to the voice-tts server over that REST API and holds the API token on the server side, so the
-browser never sees it. Python (FastAPI + [py_webauthn](https://github.com/duo-labs/py_webauthn)), SQLite, no
-build step, no external requests from the page.
+- **Engine**: [Qwen3-TTS](https://github.com/QwenLM/Qwen3-TTS) (1.7B, Apache-2.0) behind a small REST API. Runs on Apple Silicon
+  (MPS), CUDA/ROCm GPUs, or the CPU.
+- **Admin** (web UI):
+  - **Speak**: type text, pick any enrolled voice, get a WAV. The newest 200 clips are kept.
+  - **Voices**: add a voice by recording in the browser (with a public-domain poem to read aloud) or uploading a
+    clip, edit, delete.
+  - **Passkeys**: passkey-only sign-in (Face ID, Touch ID, Windows Hello, password managers). No passwords.
 
 ```
-browser ──HTTPS──> voice-tts-admin (UI + /api, passkeys, sessions) ──HTTP(S) + bearer token──> voice-tts
+browser ──HTTPS──> admin (UI + /api, passkeys, sessions) ──HTTP + bearer token──> engine (model, voices)
 ```
 
-It can run on the same machine as voice-tts or anywhere that can reach it.
-
-## Run
+## Quick start
 
 ```bash
-python3 -m venv .venv && .venv/bin/pip install -e .
-export ADMIN_ORIGIN=http://localhost:8800          # the exact URL you will type in the browser
-export TTS_URL=http://127.0.0.1:8765               # your voice-tts server
-export TTS_TOKEN_FILE=/path/to/voice-tts/config/api_token     # or TTS_TOKEN=...
-.venv/bin/voice-tts-admin setup-link               # prints a one-time link (valid 24 h)
-.venv/bin/voice-tts-admin serve                    # 127.0.0.1:8800
+git clone <this repo> && cd voice-tts-admin
+./install.sh
 ```
 
-Open the setup link, create your passkey, done. Lost every passkey? Run `setup-link` again on the server.
+`install.sh` does everything inside the folder: downloads `uv`, a private Python 3.12, PyTorch and the engine,
+downloads the models (about 5 GB), creates an API token, runs a self-check (`doctor`), installs background services
+(launchd on macOS, systemd on Linux) and prints a one-time link. Open it, create a passkey, then open the
+**Voices** tab to add your first voice. Re-running is safe.
+
+Requirements: Apple Silicon Mac with 16 GB of unified memory or more (8 GB is too tight), `ffmpeg` (the installer runs
+`brew install ffmpeg` if Homebrew is present), about 15 GB of free disk. Linux x86_64 works too.
+
+> **Status:** the admin and the engine's REST layer are tested automatically. The model itself on Apple's GPU (MPS) is
+> not verified yet. Run `.venv/bin/voice-tts-admin doctor` after installing: it reports the device, memory, speed and
+> whether the audio is sane. If audio is silent or garbled, set `TTS_DTYPE=float32` (or `TTS_DEVICE=cpu`) in `config/env`.
+
+Options: `--origin https://your-host` (the URL you open the admin at), `--admin-only` (no engine; point `TTS_URL` at one
+running elsewhere), `--no-service` (run `.venv/bin/voice-tts-admin start` yourself), `--skip-models`.
+
+## Commands
+
+| | |
+|---|---|
+| `voice-tts-admin start` | run engine + admin in the foreground |
+| `voice-tts-admin serve` / `engine` | run just the admin / just the engine |
+| `voice-tts-admin setup-link` | print a one-time link that registers a passkey (use it again if you lose every passkey) |
+| `voice-tts-admin download-models` | fetch the TTS and speech-to-text models (resumable) |
+| `voice-tts-admin doctor [--voice NAME]` | check the device, then time a synthesis |
+
+## Configuration
+
+`config/env` (written by the installer; `KEY=VALUE` lines; the real environment wins over it):
 
 | Variable | Default | |
 |---|---|---|
-| `ADMIN_ORIGIN` | `http://localhost:8800` | Public URL of this admin, no path. Passkeys are bound to its hostname, and writes from any other origin are refused. |
-| `TTS_URL` | `http://127.0.0.1:8765` | voice-tts server |
-| `TTS_TOKEN` / `TTS_TOKEN_FILE` | none | Bearer token for voice-tts (give the admin its own: `config/api_token.<name>`) |
-| `DATA_DIR` | `./data` | passkeys, sessions, generated clips |
-| `HOST`, `PORT` | `127.0.0.1`, `8800` | listen address |
-| `RP_ID` | host of `ADMIN_ORIGIN` | WebAuthn relying-party id; rarely needs changing |
+| `ADMIN_ORIGIN` | `http://localhost:8800` | The exact URL you open the admin at, no path. Passkeys are bound to its hostname, and writes from any other origin are refused. |
+| `HOST`, `PORT` | `127.0.0.1`, `8800` | admin listen address |
+| `TTS_URL` | `http://127.0.0.1:8765` | where the admin reaches the engine |
+| `TTS_HOST`, `TTS_PORT` | `127.0.0.1`, `8765` | engine listen address |
+| `TTS_TOKEN` / `TTS_TOKEN_FILE` | `config/api_token` | the admin's token for the engine |
+| `TTS_API_TOKEN` / `TTS_API_TOKEN_FILE` | `config/api_token` | the token the engine accepts |
+| `TTS_MODEL` | `Qwen/Qwen3-TTS-12Hz-1.7B-Base` | model to load |
+| `TTS_DEVICE`, `TTS_DTYPE` | auto, `bfloat16` | `mps`, `cuda:0`, `cpu`; `bfloat16`, `float16`, `float32` |
+| `DATA_DIR`, `TTS_VOICES_DIR` | `data/`, `voices/` | admin database and clips; enrolled voices |
 
-### HTTPS
+State lives in the install folder: `config/` (token, settings), `data/` (passkeys, sessions, clips), `voices/`,
+`cache/` (models), `logs/`. None of it is in git.
 
-Passkeys need a secure context. `http://localhost` works as is. For other devices, put HTTPS in front, for
+### Reaching it from other devices (HTTPS)
+
+Passkeys need a secure context. `http://localhost` works as is. For a phone or another computer, put HTTPS in front, for
 example [Tailscale Serve](https://tailscale.com/kb/1242/tailscale-serve) (private to your tailnet):
 
 ```bash
-sudo tailscale serve --bg --https=8444 http://127.0.0.1:8800
-# then ADMIN_ORIGIN=https://<host>.<tailnet>.ts.net:8444
+tailscale serve --bg --https=8444 http://127.0.0.1:8800
+./install.sh --origin https://<host>.<tailnet>.ts.net:8444
 ```
 
-Any reverse proxy that forwards to the port works; keep `ADMIN_ORIGIN` equal to the public URL.
+Any reverse proxy works; keep `ADMIN_ORIGIN` equal to the public URL. Only the admin needs to be exposed: the engine
+listens on localhost.
 
-### As a service
+## Engine API
 
-- macOS: `deploy/com.example.voice-tts-admin.plist` (launchd)
-- Linux: `deploy/voice-tts-admin.service` (systemd, user)
-- Docker: `docker build -t voice-tts-admin .` then `docker run -p 8800:8800 -v admin-data:/data -e ADMIN_ORIGIN=... -e TTS_URL=... -e TTS_TOKEN=... voice-tts-admin`
-  (a container on macOS can reach a host-native voice-tts at `http://host.docker.internal:8765`)
+All routes except `/health` need `Authorization: Bearer <token>`.
+
+| | |
+|---|---|
+| `GET /health` | status, device, voice count |
+| `GET /voices`, `POST /voices`, `PATCH /voices/{name}`, `DELETE /voices/{name}` | list; enroll (multipart: `name`, `audio`, `consent=true`, optional `transcript`, `description`); edit; delete |
+| `POST /tts` | `{"text", "voice", "language"?, "seed"?}` returns `audio/wav` |
+
+Enrolling clones a voice from one 3 to 30 second clip (10 to 20 seconds of clean speech is best); if you give no
+transcript it is transcribed with Whisper. The API refuses to enroll a voice unless `consent=true` is sent, confirming the speaker agreed.
 
 ## Security model
 
-One administrator (anyone holding a registered passkey). Sessions are `HttpOnly`, `SameSite=Strict` cookies
-(`__Host-` prefixed over HTTPS) lasting 30 days; every non-GET request must carry this admin's `Origin`;
-the page is served with a strict CSP. Adding a voice requires ticking a consent box, and voice-tts enforces it
-too. Expose it only on a network you trust (a tailnet, a VPN) unless you are comfortable with a public
-passkey login page.
+One administrator (anyone holding a registered passkey). Sessions are `HttpOnly`, `SameSite=Strict` cookies (`__Host-`
+prefixed over HTTPS) lasting 30 days; every non-GET request must carry this admin's `Origin`; the page is served with a
+strict CSP. Expose it only on a network you trust (a tailnet, a VPN) unless you are comfortable with a public passkey
+login page. Only clone voices of people who agreed to it.
+
+## Docker (admin only)
+
+The model needs the host's GPU, so the engine cannot run in a container on macOS. The admin can:
+
+```bash
+docker build -t voice-tts-admin .
+docker run -p 8800:8800 -v admin-data:/data -e ADMIN_ORIGIN=... -e TTS_URL=http://host.docker.internal:8765 -e TTS_TOKEN=... voice-tts-admin
+```
 
 ## Develop
 
 ```bash
-pip install -e '.[test]' && pytest        # software passkey + a fake voice server, no hardware needed
+.venv/bin/pip install -e '.[test]' && .venv/bin/pytest     # software passkey, fake engine; no hardware needed
 ```
 
 ## License
 
-MIT
+MIT. Qwen3-TTS is Apache-2.0; check each model's license before redistributing.

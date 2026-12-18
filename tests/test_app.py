@@ -208,7 +208,8 @@ def test_ui_and_headers(client):
 def test_readings(client):
     assert register(client, SoftPasskey(), setup_token=client.appmod.new_setup_token()).status_code == 200
     poems = client.get("/api/admin/readings").json()["poems"]
-    assert poems and poems[0]["lines"] == ["O!"] and "audio" not in poems[0]
+    assert poems[0]["lines"] == ["O!"] and "audio" not in poems[0]
+    assert any(p["title"] == "Sonnet 18" for p in poems)       # bundled public-domain texts are always there
 
 
 def test_http_localhost_uses_plain_cookie(tmp_path, monkeypatch):

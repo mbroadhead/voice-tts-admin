@@ -6,6 +6,7 @@
 #   ./install.sh --service        also install launchd (macOS) / systemd (Linux) units that start it at login
 #                                 (default: no; the script ends with the command to start it yourself)
 #   ./install.sh --skip-models    do not download models now (the engine downloads them on first start)
+#   ./install.sh --uninstall-service   stop and remove the launchd/systemd units installed by --service, then exit
 #   ./install.sh --force          carry on even if the hardware check says the engine will not run
 # Everything lives inside this folder (.tools/, .venv/, cache/, config/, data/, voices/). Safe to re-run.
 set -euo pipefail
@@ -13,16 +14,37 @@ cd "$(dirname "$(readlink -f "$0" 2>/dev/null || echo "$0")")"
 ROOT=$PWD
 UV_VERSION=0.14.0
 PY_VERSION=3.12
-ORIGIN=http://localhost:8800 ENGINE=1 SERVICE=0 MODELS=1 FORCE=0
+ORIGIN=http://localhost:8800 ENGINE=1 SERVICE=0 MODELS=1 FORCE=0 UNINSTALL=0
 while [ $# -gt 0 ]; do case $1 in
-  --admin-only) ENGINE=0 ;; --service) SERVICE=1 ;; --skip-models) MODELS=0 ;; --force) FORCE=1 ;;
+  --admin-only) ENGINE=0 ;; --service) SERVICE=1 ;; --uninstall-service) UNINSTALL=1 ;; --skip-models) MODELS=0 ;; --force) FORCE=1 ;;
   --origin) ORIGIN=${2:?--origin needs a URL}; shift ;;
-  -h|--help) sed -n '2,10p' "$0"; exit 0 ;;
+  -h|--help) sed -n '2,11p' "$0"; exit 0 ;;
   *) echo "unknown option: $1" >&2; exit 2 ;; esac; shift; done
 ORIGIN=${ORIGIN%/}
 say()  { printf '\n\033[1m==> %s\033[0m\n' "$*"; }
 warn() { printf 'warning: %s\n' "$*" >&2; }
 die()  { printf 'error: %s\n' "$*" >&2; exit 1; }
+
+# ------------------------------------------------------------------ 0. --uninstall-service
+if [ $UNINSTALL = 1 ]; then
+  found=0
+  for n in engine admin; do
+    if [ "$(uname -s)" = Darwin ]; then
+      plist="$HOME/Library/LaunchAgents/local.voice-tts-admin.$n.plist"
+      launchctl bootout "gui/$(id -u)/local.voice-tts-admin.$n" 2>/dev/null && echo "stopped local.voice-tts-admin.$n"
+      [ -f "$plist" ] && { rm "$plist"; echo "removed $plist"; found=1; }
+    elif command -v systemctl >/dev/null; then
+      unit="$HOME/.config/systemd/user/voice-tts-admin-$n.service"
+      if [ -f "$unit" ]; then
+        systemctl --user disable --now "voice-tts-admin-$n.service" 2>/dev/null || true
+        rm "$unit"; echo "removed $unit"; found=1
+      fi
+    fi
+  done
+  [ "$(uname -s)" = Darwin ] || { command -v systemctl >/dev/null && systemctl --user daemon-reload; } || true
+  [ $found = 1 ] && echo "Services removed. Your data, voices and models in $ROOT are untouched." || echo "No services were installed."
+  exit 0
+fi
 
 # ------------------------------------------------------------------ 1. hardware check (before anything is downloaded)
 OS=$(uname -s) ARCH=$(uname -m)
@@ -171,13 +193,7 @@ START=start; [ $ENGINE = 1 ] || START=serve
 say "Installed. $([ $SERVICE = 1 ] && echo 'The services are running.' || echo 'Nothing is running yet.')"
 if [ $SERVICE = 1 ]; then
   echo "Logs: $ROOT/logs/   (the engine takes about a minute to load its model after each start)"
-  if [ "$OS" = Darwin ]; then
-    echo "To stop and remove them later:"
-    for n in "${names[@]}"; do echo "    launchctl bootout gui/$(id -u)/local.voice-tts-admin.$n && rm ~/Library/LaunchAgents/local.voice-tts-admin.$n.plist"; done
-  else
-    echo "To stop and remove them later:"
-    for n in "${names[@]}"; do echo "    systemctl --user disable --now voice-tts-admin-$n.service"; done
-  fi
+  echo "To stop and remove them later: ./install.sh --uninstall-service"
 else
   echo "To start it (keep this terminal open; Ctrl-C stops it):"
   echo

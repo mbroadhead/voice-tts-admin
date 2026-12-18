@@ -34,7 +34,7 @@ Requirements: Apple Silicon Mac with 16 GB of unified memory or more (8 GB is to
 > whether the audio is sane. If audio is silent or garbled, set `TTS_DTYPE=float32` (or `TTS_DEVICE=cpu`) in `config/env`.
 
 Options: `--origin https://your-host` (the URL you open the admin at), `--admin-only` (no engine; point `TTS_URL` at one
-running elsewhere), `--service` (also install launchd/systemd units so it starts at login; off by default), `--skip-models`.
+running elsewhere), `--service` (also install launchd/systemd units so it starts at login; off by default), `--uninstall-service` (stop and remove them; your data stays), `--skip-models`.
 
 Before downloading anything, `install.sh` checks the hardware and stops with a list of reasons if the engine is unlikely to run:
 Intel Macs, a shell running under Rosetta, macOS older than 13, less than 12 GB of unified memory (16 GB is recommended),

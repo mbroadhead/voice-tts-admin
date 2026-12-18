@@ -19,10 +19,15 @@ dev:
     {{vta}} serve --reload
 
 # stop the engine and admin, however they were started (not launchd services: see install.sh --uninstall-service)
+# Ctrl-C first; anything still up after 10 s (e.g. an engine stuck mid-generation or in swap) gets kill -9
 stop:
-    -pkill -INT -f "voice-tts-admin (engine|serve|start)"
-    @sleep 2
-    @pgrep -fl "voice-tts-admin (engine|serve|start)" || echo "stopped"
+    #!/usr/bin/env bash
+    pat="voice-tts-admin (engine|serve|start)"
+    pkill -INT -f "$pat" || { echo "nothing running"; exit 0; }
+    for _ in {1..20}; do pgrep -f "$pat" >/dev/null || { echo "stopped"; exit 0; }; sleep 0.5; done
+    echo "still running after 10 s, forcing:"; pgrep -fl "$pat"
+    pkill -9 -f "$pat"; sleep 1
+    pgrep -fl "$pat" || echo "stopped"
 
 # what is running, and the engine's health
 status:

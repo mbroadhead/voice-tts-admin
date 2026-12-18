@@ -56,7 +56,8 @@ class SoftPasskey:
 def fake_voice_server(request: httpx.Request) -> httpx.Response:
     p, m = request.url.path, request.method
     if p == "/health":                                   # the only unauthenticated endpoint
-        return httpx.Response(200, json={"ok": True, "voices": 1})
+        return httpx.Response(200, json={"ok": True, "voices": 1, "model": "Qwen/test-1.7B", "params": 1_700_000_000,
+                                         "dtype": "bfloat16", "memory_gb": 5.1})
     assert request.headers["authorization"] == "Bearer test-token"
     if p == "/voices" and m == "GET":
         return httpx.Response(200, json=[{"name": "alice", "description": "first voice"}])
@@ -162,7 +163,8 @@ def test_setup_login_and_guards(client):
 def test_voices_and_speech(client):
     c = client
     assert register(c, SoftPasskey(), setup_token=c.appmod.new_setup_token()).status_code == 200
-    assert c.get("/api/admin/status").json()["online"] is True
+    st = c.get("/api/admin/status").json()
+    assert st["online"] is True and st["model"] == "Qwen/test-1.7B" and st["params"] == 1_700_000_000   # passed through for the UI
     # enrolling: consent required, name validated, then a background job
     files = {"audio": ("clip.m4a", b"\0" * 1000, "audio/mp4")}
     assert c.post("/api/admin/voices", data={"name": "newvoice"}, files=files).status_code == 400

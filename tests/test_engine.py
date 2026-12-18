@@ -45,7 +45,8 @@ def client(tmp_path, monkeypatch):
 
 
 def test_auth_and_health(client):
-    assert client.get("/health").json()["ok"] is True          # health needs no token
+    h = client.get("/health").json()                           # health needs no token
+    assert h["ok"] is True and {"model", "gpu", "dtype", "params", "memory_gb"} <= set(h)
     assert client.get("/voices").status_code == 401
     assert client.get("/voices", headers={"Authorization": "Bearer nope"}).status_code == 401
     assert client.get("/voices", headers=AUTH).json() == []

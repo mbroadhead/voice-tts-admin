@@ -170,8 +170,15 @@
   async function checkServer() {
     const s = await api("/api/admin/status").catch(() => ({ online: false }));
     $("server-status").classList.toggle("online", !!s.online);
+    // "Voice server online · Apple GPU (MPS) · Qwen3-TTS-12Hz-1.7B-Base · 1.7B parameters · bfloat16 · 5.1 GB in use"
+    const detail = !s.online ? [] : [
+      s.model ? s.model.split("/").pop() : null,
+      s.params ? `${(s.params / 1e9).toFixed(1)}B parameters` : null,
+      s.dtype || null,
+      s.memory_gb != null ? `${s.memory_gb.toFixed(1)} GB in use` : null,
+    ].filter(Boolean);
     $("server-text").textContent = s.online
-      ? `Voice server online · ${s.gpu || "GPU"}`
+      ? ["Voice server online", s.gpu || "GPU", ...detail].join(" · ")
       : "Voice server offline or unreachable. Speaking and adding voices won't work until it's back.";
   }
 

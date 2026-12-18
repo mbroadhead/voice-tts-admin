@@ -68,6 +68,16 @@ def memory_gb(device: str) -> float | None:
     return None
 
 
+def current_memory_gb(device: str | None) -> float | None:
+    """Memory held right now by tensors on the accelerator, in GB (None on the CPU or before the model loads)."""
+    import torch
+    if device and device.startswith("cuda"):
+        return torch.cuda.memory_allocated() / 1e9
+    if device == "mps":
+        return torch.mps.current_allocated_memory() / 1e9
+    return None
+
+
 # ----------------------------------------------------------------------------- audio
 def split_text(text: str, max_chars: int = 150) -> list[str]:
     """Group sentences into chunks of up to max_chars (a single long sentence stays whole)."""
@@ -214,14 +224,19 @@ class Engine:
         self.lock = threading.Lock()          # one accelerator: generations run one at a time
         self.model = None
         self.device = None
+        self.dtype = None
+        self.params = None                    # parameter count of the loaded model
         self._prompts: dict[tuple, object] = {}
 
     def load(self) -> float:
         from qwen_tts import Qwen3TTSModel
         t = time.time()
         self.device = pick_device()
+        dtype = pick_dtype(self.device)
         self.model = Qwen3TTSModel.from_pretrained(self.model_id, device_map=self.device,
-                                                   dtype=pick_dtype(self.device), attn_implementation="sdpa")
+                                                   dtype=dtype, attn_implementation="sdpa")
+        self.dtype = str(dtype).removeprefix("torch.")
+        self.params = sum(p.numel() for p in self.model.model.parameters())
         return time.time() - t
 
     def _prompt(self, ref_wav: Path, ref_text: str | None):

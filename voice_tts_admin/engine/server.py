@@ -131,8 +131,11 @@ def build_app(load_model: bool = True, public_url: str | None = None) -> FastAPI
 
     @app.get("/health")
     async def health():
+        mem = E.current_memory_gb(ENGINE.device) if ENGINE.model is not None else None
         return {"ok": ENGINE.model is not None, "model": ENGINE.model_id,
                 "gpu": E.describe_device(ENGINE.device) if ENGINE.device else None,
+                "dtype": getattr(ENGINE, "dtype", None), "params": getattr(ENGINE, "params", None),
+                "memory_gb": round(mem, 2) if mem is not None else None,
                 "voices": len(E.list_voices()), "mcp": mcp is not None}
 
     @app.get("/voices")

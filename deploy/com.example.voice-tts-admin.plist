@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- macOS: copy to ~/Library/LaunchAgents/, edit the paths and values, then
+       launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.example.voice-tts-admin.plist -->
+<plist version="1.0"><dict>
+  <key>Label</key><string>com.example.voice-tts-admin</string>
+  <key>ProgramArguments</key><array>
+    <string>/path/to/voice-tts-admin/.venv/bin/voice-tts-admin</string><string>serve</string></array>
+  <key>EnvironmentVariables</key><dict>
+    <key>ADMIN_ORIGIN</key><string>https://your-host.your-tailnet.ts.net:8444</string>
+    <key>TTS_URL</key><string>http://127.0.0.1:8765</string>
+    <key>TTS_TOKEN_FILE</key><string>/path/to/voice-tts/config/api_token</string>
+    <key>DATA_DIR</key><string>/Users/you/Library/Application Support/voice-tts-admin</string>
+  </dict>
+  <key>RunAtLoad</key><true/><key>KeepAlive</key><true/>
+  <key>StandardOutPath</key><string>/tmp/voice-tts-admin.log</string>
+  <key>StandardErrorPath</key><string>/tmp/voice-tts-admin.log</string>
+</dict></plist>

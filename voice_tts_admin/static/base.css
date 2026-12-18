@@ -1,0 +1,24 @@
+/* Base styles for the admin UI: no external fonts, scripts or requests. */
+:root {
+  --bg: #fbfaf7; --surface: #ffffff; --text: #1c1f24; --muted: #5d6470; --faint: #8a909a;
+  --line: #e4e1da; --accent: #1f5f8b; --accent-soft: #e8f0f6; --radius: 10px; --wrap: 52rem;
+  --sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --serif: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif;
+  --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  color-scheme: light dark;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #14161a; --surface: #1b1e23; --text: #e8e6e1; --muted: #a3a9b3; --faint: #7b818b;
+    --line: #2c3037; --accent: #7db4dc; --accent-soft: #1d2a36; }
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.6 var(--sans); }
+a { color: var(--accent); text-decoration-thickness: 1px; text-underline-offset: 2px; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+.wrap { max-width: var(--wrap); margin: 0 auto; padding: 0 1.25rem; }
+.topbar { border-bottom: 1px solid var(--line); background: var(--bg); position: sticky; top: 0; z-index: 10; }
+.topbar .wrap { display: flex; align-items: center; justify-content: space-between; height: 3.5rem; }
+.brand { font-weight: 650; color: var(--text); letter-spacing: -0.01em; }
+.nav { display: flex; gap: 1.25rem; }
+code { font-family: var(--mono); font-size: 0.9em; background: var(--accent-soft); padding: 0.1em 0.35em; border-radius: 4px; }

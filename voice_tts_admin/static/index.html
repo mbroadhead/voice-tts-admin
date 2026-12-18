@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<title>voice-tts admin</title>
+<link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/static/base.css">
+<link rel="stylesheet" href="/static/admin.css">
+<script src="/static/admin.js" defer></script>
+</head>
+<body>
+<header class="topbar">
+  <div class="wrap">
+    <span class="brand">voice-tts admin</span>
+    <nav class="nav" aria-label="Admin">
+      <span class="admin-badge">Admin</span>
+      <button class="linkish" id="signout" type="button" hidden>Sign out</button>
+    </nav>
+  </div>
+</header>
+
+<main class="wrap admin">
+  <p class="flash" id="flash" role="status" aria-live="polite" hidden></p>
+
+  <!-- signed out -->
+  <section class="gate" id="view-signin" hidden>
+    <h1>Sign in</h1>
+    <p class="muted">This area is for the server's administrator. Sign in with your passkey (Face ID, Touch ID, Windows Hello, or a password manager).</p>
+    <button class="btn primary big" id="signin" type="button">Sign in with passkey</button>
+  </section>
+
+  <!-- first passkey, from a one-time setup link -->
+  <section class="gate" id="view-setup" hidden>
+    <h1>Create your passkey</h1>
+    <p class="muted">This one-time link registers a passkey for the admin area. Save it somewhere that syncs
+      across your devices (iCloud Keychain, a password manager, ...) so all your devices can sign in.</p>
+    <label class="field"><span>Name for this passkey</span>
+      <input id="setup-name" type="text" maxlength="60" placeholder="e.g. iCloud Keychain"></label>
+    <button class="btn primary big" id="setup" type="button">Create passkey</button>
+  </section>
+
+  <!-- signed in -->
+  <div id="view-app" hidden>
+    <div class="server-status" id="server-status"><span class="dot"></span><span id="server-text">Checking the voice server…</span></div>
+    <div class="tabs" role="tablist">
+      <button role="tab" id="tab-speak" aria-controls="panel-speak" aria-selected="true">Speak</button>
+      <button role="tab" id="tab-voices" aria-controls="panel-voices" aria-selected="false">Voices</button>
+      <button role="tab" id="tab-account" aria-controls="panel-account" aria-selected="false">Passkeys</button>
+    </div>
+
+    <!-- Speak -->
+    <section class="panel" id="panel-speak" role="tabpanel" aria-labelledby="tab-speak">
+      <form id="speak-form" class="stack">
+        <label class="field"><span>Voice</span><select id="speak-voice" required></select></label>
+        <label class="field"><span>Text</span>
+          <textarea id="speak-text" rows="7" maxlength="5000" required placeholder="Type what the voice should say."></textarea>
+          <small class="count"><span id="speak-count">0</span> / 5000</small></label>
+        <div class="row">
+          <button class="btn primary" id="speak-go" type="submit">Generate speech</button>
+          <span class="muted" id="speak-status" aria-live="polite"></span>
+        </div>
+      </form>
+      <div class="result" id="speak-result" hidden></div>
+      <h2 class="sub">Recent</h2>
+      <ul class="clips" id="clips"><li class="muted">Nothing generated yet.</li></ul>
+    </section>
+
+    <!-- Voices -->
+    <section class="panel" id="panel-voices" role="tabpanel" aria-labelledby="tab-voices" hidden>
+      <ul class="voice-cards" id="voice-cards"></ul>
+
+      <h2 class="sub">Add a voice</h2>
+      <p class="muted">The model clones a voice from one short clip: no training run needed, it is ready in under a
+        minute. Best results: 10–20 seconds of one person speaking naturally in a quiet room, no music.</p>
+      <form id="add-form" class="stack">
+        <label class="field"><span>Name <small>(lowercase, used in the API: e.g. <code>grandpa</code>)</small></span>
+          <input id="add-name" type="text" required maxlength="40" pattern="[a-z0-9][a-z0-9_\-]{0,39}" autocapitalize="none" autocorrect="off" spellcheck="false"></label>
+        <label class="field"><span>Description <small>(only you see this)</small></span>
+          <input id="add-desc" type="text" maxlength="300"></label>
+
+        <fieldset class="field source">
+          <legend>Recording</legend>
+          <div class="read-card" id="read-card">
+            <div class="read-head">
+              <span class="tag">Read this aloud</span>
+              <button class="linkish" id="read-next" type="button">Another poem</button>
+            </div>
+            <p class="read-text" id="read-text">Loading a poem…</p>
+            <p class="read-by" id="read-by"></p>
+          </div>
+          <div class="row" id="rec-idle">
+            <button class="btn rec-btn" id="rec" type="button"><span class="rec-ico" aria-hidden="true"></span>Record</button>
+            <span class="muted">or</span>
+            <label class="btn file-btn">Choose a file<input id="add-file" type="file" accept="audio/*,video/*,.m4a,.mp3,.wav,.aac,.ogg,.webm,.mov,.mp4"></label>
+          </div>
+          <div class="rec-live" id="rec-live" role="status" hidden>
+            <div class="rec-top">
+              <span class="rec-dot" aria-hidden="true"></span>
+              <b>Recording</b>
+              <b class="rec-time" id="rec-time">0:00</b>
+              <span class="muted small">aim for 15 s · stops itself at 30 s</span>
+            </div>
+            <div class="meter" aria-hidden="true"><div class="meter-fill" id="rec-level"></div></div>
+            <button class="btn stop-btn" id="rec-stop" type="button"><span class="stop-ico" aria-hidden="true"></span>Stop recording</button>
+          </div>
+          <div class="picked" id="picked" hidden></div>
+        </fieldset>
+
+        <label class="field"><span>Transcript <small>(optional: leave blank and it is transcribed automatically)</small></span>
+          <textarea id="add-transcript" rows="3" maxlength="2000"></textarea></label>
+        <label class="check"><input id="add-consent" type="checkbox" required>
+          <span>This is my own voice, or the speaker gave me permission to clone theirs.</span></label>
+        <div class="row">
+          <button class="btn primary" id="add-go" type="submit">Create voice</button>
+          <span class="muted" id="add-status" aria-live="polite"></span>
+        </div>
+      </form>
+    </section>
+
+    <!-- Passkeys -->
+    <section class="panel" id="panel-account" role="tabpanel" aria-labelledby="tab-account" hidden>
+      <ul class="passkeys" id="passkeys"></ul>
+      <div class="row">
+        <button class="btn" id="add-passkey" type="button">Add another passkey</button>
+        <button class="btn danger-outline" id="signout-all" type="button">Sign out everywhere</button>
+      </div>
+      <p class="muted small">Lost every passkey? A new setup link can be made on the server:
+        <code>voice-tts-admin setup-link</code></p>
+    </section>
+  </div>
+</main>
+</body>
+</html>

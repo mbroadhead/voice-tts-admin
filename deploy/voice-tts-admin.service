@@ -1,0 +1,16 @@
+# Linux: copy to ~/.config/systemd/user/, edit, then
+#   systemctl --user daemon-reload && systemctl --user enable --now voice-tts-admin
+[Unit]
+Description=voice-tts admin
+After=network-online.target
+
+[Service]
+Environment=ADMIN_ORIGIN=https://your-host.your-tailnet.ts.net:8444
+Environment=TTS_URL=http://127.0.0.1:8765
+Environment=TTS_TOKEN_FILE=%h/src/voice-tts/config/api_token
+Environment=DATA_DIR=%h/.local/share/voice-tts-admin
+ExecStart=%h/src/voice-tts-admin/.venv/bin/voice-tts-admin serve
+Restart=on-failure
+
+[Install]
+WantedBy=default.target

@@ -74,8 +74,7 @@ if [ $ENGINE = 1 ]; then
     [ "$major" -ge 13 ] || block "macOS $macos is too old; the GPU backend (MPS) needs macOS 13 or newer"
     [ "$major" -ge 14 ] || warn "macOS $macos: bfloat16 on the GPU needs macOS 14; if audio comes out wrong set TTS_DTYPE=float32 in config/env"
     mem_gb=$(( $(sysctl -n hw.memsize) / 1073741824 ))
-    [ "$mem_gb" -ge 12 ] || block "${mem_gb} GB of unified memory; the 1.7B model needs about 8 GB on its own, so 16 GB or more is recommended and 12 GB the minimum"
-    [ "$mem_gb" -ge 16 ] || warn "${mem_gb} GB of memory is tight; close other apps, 16 GB or more is comfortable"
+    [ "$mem_gb" -ge 16 ] || block "${mem_gb} GB of unified memory; the engine uses about 11 GB while it speaks (5.4 GB idle), so 16 GB is the minimum"
   else
     if command -v nvidia-smi >/dev/null && vram=$(nvidia-smi --query-gpu=memory.total --format=csv,noheader,nounits 2>/dev/null | sort -n | tail -1) && [ -n "$vram" ]; then
       [ "$vram" -ge 8000 ] || block "the NVIDIA GPU has $((vram / 1024)) GB of memory; at least 8 GB is needed"

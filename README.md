@@ -37,7 +37,7 @@ Options: `--origin https://your-host` (the URL you open the admin at), `--admin-
 running elsewhere), `--service` (also install launchd/systemd units so it starts at login; off by default), `--uninstall-service` (stop and remove them; your data stays), `--skip-models`, `--mcp` (also install the MCP extra, below).
 
 Before downloading anything, `install.sh` checks the hardware and stops with a list of reasons if the engine is unlikely to run:
-Intel Macs, a shell running under Rosetta, macOS older than 13, less than 12 GB of unified memory (16 GB is recommended),
+Intel Macs, a shell running under Rosetta, macOS older than 13, less than 16 GB of unified memory (the engine peaks at about 11 GB while speaking),
 Linux without an NVIDIA GPU of at least 8 GB (AMD/ROCm is not supported by this installer), or less than 15 GB of free disk.
 `--force` carries on anyway; `--admin-only` skips the engine checks.
 

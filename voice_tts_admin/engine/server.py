@@ -27,11 +27,10 @@ from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel, Field
 from starlette.background import BackgroundTask
 
-from .. import ROOT
+from .. import ROOT, api_token
 from . import core as E
 from .service import MAX_SEGMENTS, MAX_TEXT, FILE_TTL_HOURS, Service, ServiceError
 
-TOKEN_FILE = Path(os.environ.get("TTS_API_TOKEN_FILE", ROOT / "config" / "api_token"))
 OUT_DIR = Path(os.environ.get("TTS_OUT_DIR", ROOT / "cache" / "out"))
 MAX_UPLOAD = 2 * 1024 ** 3                 # media uploads for /transcribe (a video can be large)
 ENGINE = E.Engine()
@@ -68,9 +67,9 @@ class VoicePatch(BaseModel):
 
 
 def load_token() -> bytes:
-    tok = os.environ.get("TTS_API_TOKEN") or (TOKEN_FILE.read_text().strip() if TOKEN_FILE.is_file() else "")
+    tok, f = api_token()
     if not tok:
-        raise SystemExit(f"no API token: set TTS_API_TOKEN or create {TOKEN_FILE} (install.sh does this)")
+        raise SystemExit(f"no API token: set TTS_API_TOKEN or create {f} (install.sh does this)")
     return b"Bearer " + tok.encode()
 
 

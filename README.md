@@ -45,7 +45,7 @@ Linux without an NVIDIA GPU of at least 8 GB (AMD/ROCm is not supported by this 
 
 | | |
 |---|---|
-| `voice-tts-admin start` | run engine + admin in the foreground |
+| `voice-tts-admin start` | run engine + admin in the foreground (uses an engine already running on `TTS_PORT` instead of starting one) |
 | `voice-tts-admin serve` / `engine` | run just the admin / just the engine |
 | `voice-tts-admin mcp-add` | register the engine's MCP endpoint with Claude Code |
 | `voice-tts-admin setup-link` | print a one-time link that registers a passkey (use it again if you lose every passkey) |
@@ -62,8 +62,7 @@ Linux without an NVIDIA GPU of at least 8 GB (AMD/ROCm is not supported by this 
 | `HOST`, `PORT` | `127.0.0.1`, `8800` | admin listen address |
 | `TTS_URL` | `http://127.0.0.1:$TTS_PORT` | where the admin reaches the engine |
 | `TTS_HOST`, `TTS_PORT` | `127.0.0.1`, `8765` | engine listen address |
-| `TTS_TOKEN` / `TTS_TOKEN_FILE` | `config/api_token` | the admin's token for the engine |
-| `TTS_API_TOKEN` / `TTS_API_TOKEN_FILE` | `config/api_token` | the token the engine accepts |
+| `TTS_API_TOKEN` / `TTS_API_TOKEN_FILE` | `config/api_token` | the token the engine accepts and the admin sends (older names `TTS_TOKEN` / `TTS_TOKEN_FILE` also work) |
 | `TTS_MODEL` | `Qwen/Qwen3-TTS-12Hz-1.7B-Base` | model to load |
 | `TTS_MEDIA_DIRS` | `media/` | extra folders (`:`-separated) the MCP `transcribe_audio` tool may read |
 | `TTS_PUBLIC_URL` | `http://127.0.0.1:8765` | base URL used in the clip links the engine returns |
@@ -145,13 +144,13 @@ The model needs the host's GPU, so the engine cannot run in a container on macOS
 
 ```bash
 docker build -t voice-tts-admin .
-docker run -p 8800:8800 -v admin-data:/data -e ADMIN_ORIGIN=... -e TTS_URL=http://host.docker.internal:8765 -e TTS_TOKEN=... voice-tts-admin
+docker run -p 8800:8800 -v admin-data:/data -e ADMIN_ORIGIN=... -e TTS_URL=http://host.docker.internal:8765 -e TTS_API_TOKEN=... voice-tts-admin
 ```
 
 ## Develop
 
 ```bash
-.venv/bin/pip install -e '.[test]' && .venv/bin/pytest     # software passkey, fake engine; no hardware needed
+.tools/uv/uv pip install --python .venv/bin/python -e '.[test]' && .venv/bin/python -m pytest   # software passkey, fake engine; no hardware needed
 ```
 
 Leave the engine running (`voice-tts-admin engine`, or the installed service) and run the admin with

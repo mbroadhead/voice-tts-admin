@@ -1,13 +1,27 @@
 """Command line: `voice-tts-admin <command>`."""
 from __future__ import annotations
 
-import argparse, os, signal, subprocess, sys, time
+import argparse, os, signal, socket, subprocess, sys, threading, time
 
 from . import ROOT
 
 
+def engine_health(url: str) -> dict | None:
+    """The engine's /health answer, or None if nothing answers there like an engine."""
+    import httpx
+    try:
+        h = httpx.get(f"{url}/health", timeout=3).json()
+        return h if isinstance(h, dict) and "model" in h else None
+    except (httpx.HTTPError, ValueError):
+        return None
+
+
 def cmd_serve(a):
     from . import app
+    h = engine_health(app.TTS_URL)
+    print(f"[admin] engine at {app.TTS_URL}: {h['model']} on {h.get('gpu')}" if h else
+          f"[admin] WARNING: no engine answers at {app.TTS_URL}; run `voice-tts-admin engine` "
+          "(or use `start` for both). Speaking and voices fail until it is up.", flush=True)
     app.serve(a.host, a.port, a.reload)
 
 
@@ -70,10 +84,8 @@ def cmd_doctor(a):
 def cmd_mcp_add(a):
     """Register this engine's MCP endpoint with Claude Code, using the port and token from config/env."""
     port = int(os.environ.get("TTS_PORT", "8765"))
-    tok = os.environ.get("TTS_API_TOKEN") or ""
-    f = os.environ.get("TTS_API_TOKEN_FILE") or str(ROOT / "config" / "api_token")
-    if not tok and os.path.isfile(f):
-        tok = open(f).read().strip()
+    from . import api_token
+    tok, f = api_token()
     if not tok:
         sys.exit(f"no API token: set TTS_API_TOKEN or create {f} (install.sh does this)")
     cmd = ["claude", "mcp", "add", "--transport", "http", "--scope", a.scope, a.name,
@@ -86,16 +98,45 @@ def cmd_mcp_add(a):
 
 def cmd_start(a):
     """Run the engine and the admin together (foreground; Ctrl-C stops both)."""
-    eng = subprocess.Popen([sys.executable, "-m", "voice_tts_admin", "engine"])
+    port = int(os.environ.get("TTS_PORT", "8765"))
+    url = f"http://127.0.0.1:{port}"
+    eng, stopping = None, threading.Event()
+    # shortcut: an engine still loading its model has not bound the port yet, so it is not seen here
+    if h := engine_health(url):
+        print(f"[start] using the engine already running at {url} ({h['model']}); it keeps running after this exits", flush=True)
+    elif port_in_use(port):
+        sys.exit(f"[start] port {port} is in use by something that is not the engine; free it or set TTS_PORT")
+    else:
+        eng = subprocess.Popen([sys.executable, "-m", "voice_tts_admin", "engine"])
+        threading.Thread(target=watch_engine, args=(eng, stopping), daemon=True).start()
     def stop(*_):
-        eng.terminate()
+        stopping.set()
+        if eng:
+            eng.terminate()
         sys.exit(0)
     signal.signal(signal.SIGTERM, stop)
     try:
         from . import app
         app.serve(a.host, a.port, a.reload)
     finally:
-        eng.terminate()
+        stopping.set()
+        if eng:
+            eng.terminate()
+
+
+def port_in_use(port: int) -> bool:
+    with socket.socket() as s:
+        return s.connect_ex(("127.0.0.1", port)) == 0
+
+
+def watch_engine(eng: subprocess.Popen, stopping: threading.Event) -> None:
+    """Warn when the engine started by `start` exits on its own; the admin keeps running."""
+    code = eng.wait()
+    # Ctrl-C reaches the engine too (same process group), which exits by SIGINT: that is not a crash
+    if not stopping.is_set() and code != -signal.SIGINT:
+        print(f"\n[start] WARNING: the engine exited (code {code}); speaking and voices fail until it runs again. "
+              "See its output above; restart `start`, or run `voice-tts-admin engine` in another terminal.",
+              file=sys.stderr, flush=True)
 
 
 def main(argv=None):

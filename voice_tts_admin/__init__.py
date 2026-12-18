@@ -29,3 +29,11 @@ def env_value(v: str) -> str:
 
 
 _load_env_file()
+
+
+def api_token() -> tuple[str, Path]:
+    """The token shared by the engine and the admin, and the file it is read from when not set directly.
+    TTS_API_TOKEN / TTS_API_TOKEN_FILE; the admin's older names TTS_TOKEN / TTS_TOKEN_FILE also work."""
+    f = Path(os.environ.get("TTS_API_TOKEN_FILE") or os.environ.get("TTS_TOKEN_FILE") or ROOT / "config" / "api_token")
+    tok = (os.environ.get("TTS_API_TOKEN") or os.environ.get("TTS_TOKEN") or "").strip()
+    return (tok or (f.read_text().strip() if f.is_file() else "")), f

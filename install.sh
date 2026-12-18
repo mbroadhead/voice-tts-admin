@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # One-command setup: toolchain, Python environment, models, config. Nothing is left running unless you ask (--service).
 #   ./install.sh                  everything (macOS Apple Silicon is the target; Linux works too)
-#   ./install.sh --admin-only     just the web admin (the engine runs elsewhere; set TTS_URL/TTS_TOKEN in config/env)
+#   ./install.sh --admin-only     just the web admin (the engine runs elsewhere; set TTS_URL/TTS_API_TOKEN in config/env)
 #   ./install.sh --origin URL     the URL you will open the admin at (default http://localhost:8800)
 #   ./install.sh --service        also install launchd (macOS) / systemd (Linux) units that start it at login
 #                                 (default: no; the script ends with the command to start it yourself)
@@ -195,14 +195,14 @@ fi
 START=start; [ $ENGINE = 1 ] || START=serve
 say "Installed. $([ $SERVICE = 1 ] && echo 'The services are running.' || echo 'Nothing is running yet.')"
 if [ $SERVICE = 1 ]; then
-  echo "Logs: $ROOT/logs/   (the engine takes about a minute to load its model after each start)"
+  echo "Logs: $ROOT/logs/   (the first start downloads the model, unless already done: minutes; later starts load it in seconds)"
   echo "To stop and remove them later: ./install.sh --uninstall-service"
 else
   echo "To start it (keep this terminal open; Ctrl-C stops it):"
   echo
   echo "    cd $ROOT && .venv/bin/voice-tts-admin $START"
   echo
-  [ $ENGINE = 0 ] || echo "The engine needs about a minute to load its model; then open the admin at $ORIGIN"
+  [ $ENGINE = 0 ] || echo "The engine loads its model first (minutes the first time, seconds after); then open the admin at $ORIGIN"
   echo "To have it start automatically at login instead, run: ./install.sh --service"
 fi
 echo

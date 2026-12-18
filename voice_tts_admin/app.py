@@ -21,7 +21,7 @@ from contextlib import asynccontextmanager, closing
 from pathlib import Path
 from urllib.parse import urlparse
 
-from . import ROOT
+from . import ROOT, api_token
 from .readings import BUNDLED
 
 import httpx
@@ -38,15 +38,13 @@ from webauthn.helpers.structs import (AuthenticatorSelectionCriteria, PublicKeyC
 # ---- configuration (environment variables)
 #   ADMIN_ORIGIN    the exact URL people type to reach this admin, no path (passkeys are bound to its host)
 #   TTS_URL         the voice-tts server's base URL
-#   TTS_TOKEN       its bearer token, or TTS_TOKEN_FILE: a file holding it
+#   TTS_API_TOKEN   its bearer token, or TTS_API_TOKEN_FILE: a file holding it (see api_token)
 #   DATA_DIR        passkeys, sessions and generated clips live here (default: <install dir>/data)
 #   HOST, PORT      where `voice-tts-admin serve` listens
 ORIGIN = os.environ.get("ADMIN_ORIGIN", "http://localhost:8800").rstrip("/")
 RP_ID = os.environ.get("RP_ID") or urlparse(ORIGIN).hostname or "localhost"
 RP_NAME = os.environ.get("RP_NAME", "voice-tts admin")
 TTS_URL = os.environ.get("TTS_URL", f"http://127.0.0.1:{os.environ.get('TTS_PORT', '8765')}").rstrip("/")
-TTS_TOKEN = os.environ.get("TTS_TOKEN", "").strip()
-TTS_TOKEN_FILE = Path(os.environ.get("TTS_TOKEN_FILE") or ROOT / "config" / "api_token")
 DATA = Path(os.environ.get("DATA_DIR") or ROOT / "data")
 CLIPS = DATA / "clips"
 STATIC = Path(__file__).parent / "static"
@@ -169,9 +167,9 @@ CHALLENGES = Challenges()
 
 # ----------------------------------------------------------------------------- voice server
 def tts_client(timeout: float = 30) -> httpx.AsyncClient:
-    token = TTS_TOKEN or (TTS_TOKEN_FILE.read_text().strip() if TTS_TOKEN_FILE.is_file() else "")
+    token, _ = api_token()
     if not token:
-        raise HTTPException(500, "no voice-server token: set TTS_TOKEN or TTS_TOKEN_FILE")
+        raise HTTPException(500, "no voice-server token: set TTS_API_TOKEN or TTS_API_TOKEN_FILE")
     return httpx.AsyncClient(base_url=TTS_URL, timeout=httpx.Timeout(timeout, connect=10),
                              headers={"Authorization": f"Bearer {token}"})
 

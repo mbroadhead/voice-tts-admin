@@ -89,7 +89,7 @@ def fake_voice_server(request: httpx.Request) -> httpx.Response:
 def client(tmp_path, monkeypatch):
     (tmp_path / "tok").write_text("test-token\n")
     monkeypatch.setenv("DATA_DIR", str(tmp_path / "data"))
-    monkeypatch.setenv("TTS_TOKEN_FILE", str(tmp_path / "tok"))
+    monkeypatch.setenv("TTS_API_TOKEN_FILE", str(tmp_path / "tok"))
     monkeypatch.setenv("ADMIN_ORIGIN", ORIGIN)
     monkeypatch.setenv("TTS_URL", "http://voice")
     from voice_tts_admin import app as appmod
@@ -264,3 +264,30 @@ def test_env_file_values_drop_inline_comments():
     assert env_value("'x'") == "x"
     assert env_value("http://h/#frag") == "http://h/#frag"
     assert env_value("") == ""
+
+
+def test_start_warns_only_when_the_engine_dies_on_its_own(capsys):
+    import subprocess, sys, threading
+    from voice_tts_admin.cli import watch_engine
+    def run(code, stopping=False):
+        ev = threading.Event()
+        if stopping:
+            ev.set()
+        watch_engine(subprocess.Popen([sys.executable, "-c", code], stderr=subprocess.DEVNULL), ev)
+        return "WARNING" in capsys.readouterr().err
+    assert run("raise SystemExit(1)")                                          # crash
+    assert not run("import os, signal, time; os.kill(os.getpid(), signal.SIGINT); time.sleep(1)")  # Ctrl-C
+    assert not run("raise SystemExit(1)", stopping=True)                       # we stopped it
+
+
+def test_one_token_setting_serves_both_sides(tmp_path, monkeypatch):
+    from voice_tts_admin import api_token
+    for k in ("TTS_API_TOKEN", "TTS_TOKEN", "TTS_API_TOKEN_FILE", "TTS_TOKEN_FILE"):
+        monkeypatch.delenv(k, raising=False)
+    (tmp_path / "t").write_text("from-file\n")
+    monkeypatch.setenv("TTS_TOKEN_FILE", str(tmp_path / "t"))          # the admin's older name alone
+    assert api_token() == ("from-file", tmp_path / "t")
+    monkeypatch.setenv("TTS_TOKEN", "old")
+    assert api_token()[0] == "old"
+    monkeypatch.setenv("TTS_API_TOKEN", "new")                          # the documented name wins
+    assert api_token()[0] == "new"

@@ -281,8 +281,8 @@ class Engine:
                     text=part, language=[language] * len(part), voice_clone_prompt=prompt * len(part))
                 assert sr == SR, sr
                 wavs += [np.asarray(w, dtype=np.float32) for w in out]
-            sync(self.device)
-            free_cache(self.device)
+                sync(self.device)
+                free_cache(self.device)   # per batch: a long request otherwise stacks each batch's peak
         gap = np.zeros(int(pause * SR), dtype=np.float32)
         result = []
         for i in range(len(texts)):

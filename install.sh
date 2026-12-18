@@ -5,43 +5,82 @@
 #   ./install.sh --origin URL     the URL you will open the admin at (default http://localhost:8800)
 #   ./install.sh --no-service     do not install launchd/systemd units; run `.venv/bin/voice-tts-admin start` yourself
 #   ./install.sh --skip-models    do not download models now (the engine downloads them on first start)
+#   ./install.sh --force          carry on even if the hardware check says the engine will not run
 # Everything lives inside this folder (.tools/, .venv/, cache/, config/, data/, voices/). Safe to re-run.
 set -euo pipefail
 cd "$(dirname "$(readlink -f "$0" 2>/dev/null || echo "$0")")"
 ROOT=$PWD
 UV_VERSION=0.14.0
 PY_VERSION=3.12
-ORIGIN=http://localhost:8800 ENGINE=1 SERVICE=1 MODELS=1
+ORIGIN=http://localhost:8800 ENGINE=1 SERVICE=1 MODELS=1 FORCE=0
 while [ $# -gt 0 ]; do case $1 in
-  --admin-only) ENGINE=0 ;; --no-service) SERVICE=0 ;; --skip-models) MODELS=0 ;;
+  --admin-only) ENGINE=0 ;; --no-service) SERVICE=0 ;; --skip-models) MODELS=0 ;; --force) FORCE=1 ;;
   --origin) ORIGIN=${2:?--origin needs a URL}; shift ;;
-  -h|--help) sed -n '2,8p' "$0"; exit 0 ;;
+  -h|--help) sed -n '2,9p' "$0"; exit 0 ;;
   *) echo "unknown option: $1" >&2; exit 2 ;; esac; shift; done
 ORIGIN=${ORIGIN%/}
 say()  { printf '\n\033[1m==> %s\033[0m\n' "$*"; }
 warn() { printf 'warning: %s\n' "$*" >&2; }
 die()  { printf 'error: %s\n' "$*" >&2; exit 1; }
 
-# ------------------------------------------------------------------ 1. platform
+# ------------------------------------------------------------------ 1. hardware check (before anything is downloaded)
 OS=$(uname -s) ARCH=$(uname -m)
 case "$OS-$ARCH" in
   Darwin-arm64)  UV_TRIPLE=aarch64-apple-darwin ;;
-  Darwin-x86_64) UV_TRIPLE=x86_64-apple-darwin; [ $ENGINE = 1 ] && warn "Intel Mac: no GPU acceleration; speech will be slow" ;;
+  Darwin-x86_64) UV_TRIPLE=x86_64-apple-darwin ;;
   Linux-x86_64)  UV_TRIPLE=x86_64-unknown-linux-gnu ;;
   Linux-aarch64) UV_TRIPLE=aarch64-unknown-linux-gnu ;;
   *) die "unsupported platform $OS $ARCH" ;;
 esac
 command -v curl >/dev/null || die "curl is required"
+
+BLOCKERS=()
+block() { BLOCKERS+=("$*"); }
+free_gb=$(df -k . | awk 'NR==2{print int($4/1048576)}')
+if [ $ENGINE = 1 ]; then
+  say "Checking this machine can run the speech engine"
+  [ "$free_gb" -ge 15 ] || block "only ${free_gb} GB of free disk; PyTorch and the models need about 15 GB"
+  if [ "$OS" = Darwin ]; then
+    macos=$(sw_vers -productVersion 2>/dev/null || echo 0); major=${macos%%.*}
+    if [ "$ARCH" = x86_64 ] && [ "$(sysctl -n sysctl.proc_translated 2>/dev/null || echo 0)" = 1 ]; then
+      block "this shell is running under Rosetta, so the GPU is hidden. Open a native Terminal (not 'Open using Rosetta') and re-run"
+    elif [ "$ARCH" = x86_64 ]; then
+      block "Intel Mac: no usable GPU acceleration, and CPU speech is far slower than real time. Apple Silicon is required"
+    fi
+    [ "$major" -ge 13 ] || block "macOS $macos is too old; the GPU backend (MPS) needs macOS 13 or newer"
+    [ "$major" -ge 14 ] || warn "macOS $macos: bfloat16 on the GPU needs macOS 14; if audio comes out wrong set TTS_DTYPE=float32 in config/env"
+    mem_gb=$(( $(sysctl -n hw.memsize) / 1073741824 ))
+    [ "$mem_gb" -ge 12 ] || block "${mem_gb} GB of unified memory; the 1.7B model needs about 8 GB on its own, so 16 GB or more is recommended and 12 GB the minimum"
+    [ "$mem_gb" -ge 16 ] || warn "${mem_gb} GB of memory is tight; close other apps, 16 GB or more is comfortable"
+  else
+    if command -v nvidia-smi >/dev/null && vram=$(nvidia-smi --query-gpu=memory.total --format=csv,noheader,nounits 2>/dev/null | sort -n | tail -1) && [ -n "$vram" ]; then
+      [ "$vram" -ge 8000 ] || block "the NVIDIA GPU has $((vram / 1024)) GB of memory; at least 8 GB is needed"
+    elif [ -e /dev/kfd ]; then
+      block "an AMD GPU was found, but this installer installs the standard PyTorch build, which has no ROCm support. Use an NVIDIA GPU or a Mac"
+    else
+      block "no NVIDIA GPU found (and this is not a Mac). Speech on a CPU is far slower than real time"
+    fi
+    ram_gb=$(awk '/MemTotal/{print int($2/1048576)}' /proc/meminfo 2>/dev/null || echo 0)
+    [ "$ram_gb" -ge 8 ] || block "${ram_gb} GB of RAM; at least 8 GB is needed"
+  fi
+else
+  [ "$free_gb" -ge 2 ] || block "only ${free_gb} GB of free disk"
+fi
+if [ ${#BLOCKERS[@]} -gt 0 ]; then
+  printf 'This machine does not look able to run the speech engine:\n' >&2
+  printf '  - %s\n' "${BLOCKERS[@]}" >&2
+  if [ $FORCE = 1 ]; then warn "continuing anyway because of --force"
+  else
+    printf 'Nothing was installed. Re-run with --force to try anyway, or --admin-only to install just the web admin\n' >&2
+    printf '(the engine can then run on another machine).\n' >&2
+    exit 1
+  fi
+fi
+
 if [ $ENGINE = 1 ] && ! command -v ffmpeg >/dev/null; then
   if [ "$OS" = Darwin ] && command -v brew >/dev/null; then say "Installing ffmpeg (Homebrew)"; brew install ffmpeg
   else die "ffmpeg is required (macOS: install Homebrew from https://brew.sh, then re-run; Linux: your package manager)"; fi
 fi
-if [ $ENGINE = 1 ] && [ "$OS" = Darwin ]; then
-  mem_gb=$(( $(sysctl -n hw.memsize) / 1073741824 ))
-  [ "$mem_gb" -ge 16 ] || warn "${mem_gb} GB of memory: the 1.7B model wants about 8 GB free; 16 GB or more is comfortable"
-fi
-free_gb=$(df -k . | awk 'NR==2{print int($4/1048576)}')
-[ $ENGINE = 0 ] || [ "$free_gb" -ge 15 ] || warn "only ${free_gb} GB free; models and PyTorch need about 15 GB"
 
 # ------------------------------------------------------------------ 2. uv + Python environment
 export UV_CACHE_DIR="$ROOT/cache/uv" UV_PYTHON_INSTALL_DIR="$ROOT/.tools/pythons"

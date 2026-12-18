@@ -150,6 +150,10 @@ docker run -p 8800:8800 -v admin-data:/data -e ADMIN_ORIGIN=... -e TTS_URL=http:
 .venv/bin/pip install -e '.[test]' && .venv/bin/pytest     # software passkey, fake engine; no hardware needed
 ```
 
+Leave the engine running (`voice-tts-admin engine`, or the installed service) and run the admin with
+`.venv/bin/voice-tts-admin serve --reload`: Python edits restart only the admin, which holds no model, and edits
+under `static/` need just a browser refresh. Engine code changes still need an engine restart (the model reloads).
+
 ## License
 
 MIT. Qwen3-TTS is Apache-2.0; check each model's license before redistributing.

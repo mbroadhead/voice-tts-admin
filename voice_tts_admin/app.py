@@ -602,10 +602,13 @@ async def delete_clip(cid: str, _=Depends(require_admin)):
 
 
 # ----------------------------------------------------------------------------- entry points (see cli.py)
-def serve(host: str, port: int) -> None:
+def serve(host: str, port: int, reload: bool = False) -> None:
     import uvicorn
     print(f"[admin] open {ORIGIN}   (listening on {host}:{port})", flush=True)
-    uvicorn.run(app, host=host, port=port, proxy_headers=True, forwarded_allow_ips="127.0.0.1", server_header=False)
+    # reload needs an import string; static/ is read from disk per request, so only .py edits restart
+    uvicorn.run("voice_tts_admin.app:app" if reload else app, host=host, port=port, reload=reload,
+                reload_dirs=[str(Path(__file__).parent)] if reload else None,
+                proxy_headers=True, forwarded_allow_ips="127.0.0.1", server_header=False)
 
 
 def print_setup_link() -> None:

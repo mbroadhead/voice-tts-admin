@@ -8,7 +8,7 @@ from . import ROOT
 
 def cmd_serve(a):
     from . import app
-    app.serve(a.host, a.port)
+    app.serve(a.host, a.port, a.reload)
 
 
 def cmd_setup_link(a):
@@ -76,7 +76,7 @@ def cmd_start(a):
     signal.signal(signal.SIGTERM, stop)
     try:
         from . import app
-        app.serve(a.host, a.port)
+        app.serve(a.host, a.port, a.reload)
     finally:
         eng.terminate()
 
@@ -91,9 +91,11 @@ def main(argv=None):
             p.add_argument("--port", type=int, default=port)
         p.set_defaults(fn=fn)
         return p
-    add("serve", cmd_serve, "run the admin web app", os.environ.get("HOST", "127.0.0.1"), int(os.environ.get("PORT", "8800")))
+    add("serve", cmd_serve, "run the admin web app", os.environ.get("HOST", "127.0.0.1"), int(os.environ.get("PORT", "8800"))) \
+        .add_argument("--reload", action="store_true", help="restart the admin when its Python code changes (development)")
     add("engine", cmd_engine, "run the speech engine (REST API)", os.environ.get("TTS_HOST", "127.0.0.1"), int(os.environ.get("TTS_PORT", "8765")))
-    add("start", cmd_start, "run engine + admin together in the foreground", os.environ.get("HOST", "127.0.0.1"), int(os.environ.get("PORT", "8800")))
+    add("start", cmd_start, "run engine + admin together in the foreground", os.environ.get("HOST", "127.0.0.1"), int(os.environ.get("PORT", "8800"))) \
+        .add_argument("--reload", action="store_true", help="restart the admin (not the engine) when its code changes")
     add("setup-link", cmd_setup_link, "print a one-time link that registers the first passkey")
     add("download-models", cmd_download_models, "download the TTS and speech-to-text models")
     add("doctor", cmd_doctor, "check this machine can run the engine; time a synthesis").add_argument("--voice")

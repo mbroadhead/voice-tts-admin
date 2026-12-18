@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
-# One-command setup: toolchain, Python environment, models, config, background services.
+# One-command setup: toolchain, Python environment, models, config. Nothing is left running unless you ask (--service).
 #   ./install.sh                  everything (macOS Apple Silicon is the target; Linux works too)
 #   ./install.sh --admin-only     just the web admin (the engine runs elsewhere; set TTS_URL/TTS_TOKEN in config/env)
 #   ./install.sh --origin URL     the URL you will open the admin at (default http://localhost:8800)
-#   ./install.sh --no-service     do not install launchd/systemd units; run `.venv/bin/voice-tts-admin start` yourself
+#   ./install.sh --service        also install launchd (macOS) / systemd (Linux) units that start it at login
+#                                 (default: no; the script ends with the command to start it yourself)
 #   ./install.sh --skip-models    do not download models now (the engine downloads them on first start)
 #   ./install.sh --force          carry on even if the hardware check says the engine will not run
 # Everything lives inside this folder (.tools/, .venv/, cache/, config/, data/, voices/). Safe to re-run.
@@ -12,11 +13,11 @@ cd "$(dirname "$(readlink -f "$0" 2>/dev/null || echo "$0")")"
 ROOT=$PWD
 UV_VERSION=0.14.0
 PY_VERSION=3.12
-ORIGIN=http://localhost:8800 ENGINE=1 SERVICE=1 MODELS=1 FORCE=0
+ORIGIN=http://localhost:8800 ENGINE=1 SERVICE=0 MODELS=1 FORCE=0
 while [ $# -gt 0 ]; do case $1 in
-  --admin-only) ENGINE=0 ;; --no-service) SERVICE=0 ;; --skip-models) MODELS=0 ;; --force) FORCE=1 ;;
+  --admin-only) ENGINE=0 ;; --service) SERVICE=1 ;; --skip-models) MODELS=0 ;; --force) FORCE=1 ;;
   --origin) ORIGIN=${2:?--origin needs a URL}; shift ;;
-  -h|--help) sed -n '2,9p' "$0"; exit 0 ;;
+  -h|--help) sed -n '2,10p' "$0"; exit 0 ;;
   *) echo "unknown option: $1" >&2; exit 2 ;; esac; shift; done
 ORIGIN=${ORIGIN%/}
 say()  { printf '\n\033[1m==> %s\033[0m\n' "$*"; }
@@ -137,7 +138,7 @@ if [ $ENGINE = 1 ] && [ $MODELS = 1 ]; then
   "$VTA" doctor || warn "the check failed: see above. Try TTS_DTYPE=float32 or TTS_DEVICE=cpu in config/env"
 fi
 
-# ------------------------------------------------------------------ 5. services
+# ------------------------------------------------------------------ 5. services (opt-in)
 install_unit() {   # template, destination
   sed "s|@ROOT@|$ROOT|g" "$1" > "$2"
 }
@@ -166,12 +167,26 @@ if [ $SERVICE = 1 ]; then
 fi
 
 # ------------------------------------------------------------------ 6. done
-say "Done"
-sleep 2
-echo "Open this one-time link to create your passkey (valid 24 h):"
+START=start; [ $ENGINE = 1 ] || START=serve
+say "Installed. $([ $SERVICE = 1 ] && echo 'The services are running.' || echo 'Nothing is running yet.')"
+if [ $SERVICE = 1 ]; then
+  echo "Logs: $ROOT/logs/   (the engine takes about a minute to load its model after each start)"
+  if [ "$OS" = Darwin ]; then
+    echo "To stop and remove them later:"
+    for n in "${names[@]}"; do echo "    launchctl bootout gui/$(id -u)/local.voice-tts-admin.$n && rm ~/Library/LaunchAgents/local.voice-tts-admin.$n.plist"; done
+  else
+    echo "To stop and remove them later:"
+    for n in "${names[@]}"; do echo "    systemctl --user disable --now voice-tts-admin-$n.service"; done
+  fi
+else
+  echo "To start it (keep this terminal open; Ctrl-C stops it):"
+  echo
+  echo "    cd $ROOT && .venv/bin/voice-tts-admin $START"
+  echo
+  [ $ENGINE = 0 ] || echo "The engine needs about a minute to load its model; then open the admin at $ORIGIN"
+  echo "To have it start automatically at login instead, run: ./install.sh --service"
+fi
 echo
+echo "First visit: open this one-time link to create your passkey (valid 24 h):"
 "$VTA" setup-link
-echo
-if [ $SERVICE = 1 ]; then echo "Logs: $ROOT/logs/   ·   the engine takes a minute to load its model after each start."
-else echo "Start everything with: $ROOT/$VTA start"; fi
-case "$ORIGIN" in http://localhost*) echo "To use it from a phone, serve it over HTTPS (any reverse proxy, see the README) and re-run: ./install.sh --origin https://<your-host>" ;; esac
+case "$ORIGIN" in http://localhost*) echo; echo "To use it from a phone, serve it over HTTPS (any reverse proxy, see the README) and re-run: ./install.sh --origin https://<your-host>" ;; esac

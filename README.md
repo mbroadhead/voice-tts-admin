@@ -22,8 +22,8 @@ git clone <this repo> && cd voice-tts-admin
 ```
 
 `install.sh` does everything inside the folder: downloads `uv`, a private Python 3.12, PyTorch and the engine,
-downloads the models (about 5 GB), creates an API token, runs a self-check (`doctor`), installs background services
-(launchd on macOS, systemd on Linux) and prints a one-time link. Open it, create a passkey, then open the
+downloads the models (about 5 GB), creates an API token, runs a self-check (`doctor`) and prints a one-time passkey link. It does not leave anything running: it ends by showing
+the command to start it (`.venv/bin/voice-tts-admin start`). Start that, open the link, create a passkey, then open the
 **Voices** tab to add your first voice. Re-running is safe.
 
 Requirements: Apple Silicon Mac with 16 GB of unified memory or more (8 GB is too tight), `ffmpeg` (the installer runs
@@ -34,7 +34,7 @@ Requirements: Apple Silicon Mac with 16 GB of unified memory or more (8 GB is to
 > whether the audio is sane. If audio is silent or garbled, set `TTS_DTYPE=float32` (or `TTS_DEVICE=cpu`) in `config/env`.
 
 Options: `--origin https://your-host` (the URL you open the admin at), `--admin-only` (no engine; point `TTS_URL` at one
-running elsewhere), `--no-service` (run `.venv/bin/voice-tts-admin start` yourself), `--skip-models`.
+running elsewhere), `--service` (also install launchd/systemd units so it starts at login; off by default), `--skip-models`.
 
 Before downloading anything, `install.sh` checks the hardware and stops with a list of reasons if the engine is unlikely to run:
 Intel Macs, a shell running under Rosetta, macOS older than 13, less than 12 GB of unified memory (16 GB is recommended),

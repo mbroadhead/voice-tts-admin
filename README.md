@@ -153,6 +153,8 @@ docker run -p 8800:8800 -v admin-data:/data -e ADMIN_ORIGIN=... -e TTS_URL=http:
 .tools/uv/uv pip install --python .venv/bin/python -e '.[test]' && .venv/bin/python -m pytest   # software passkey, fake engine; no hardware needed
 ```
 
+With [just](https://just.systems): `just start`, `just dev`, `just stop`, `just status`, `just test` (`just` lists them).
+
 Leave the engine running (`voice-tts-admin engine`, or the installed service) and run the admin with
 `.venv/bin/voice-tts-admin serve --reload`: Python edits restart only the admin, which holds no model, and edits
 under `static/` need just a browser refresh. Engine code changes still need an engine restart (the model reloads).

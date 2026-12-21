@@ -121,7 +121,36 @@ changing the port (`claude mcp remove voice-tts -s user` first).
 | `synthesize_segments` | many cues at once, each with an optional `max_duration`; a cue is sped up by at most 1.3x to fit, and `fits: false` means the text is too long for its slot |
 | `transcribe_audio` | timed segments `{start, end, text}` for an audio or video file (English, Whisper small.en) |
 
-A typical request: *"Replace the narration in `media/demo.mp4` with my voice."* The agent transcribes the file, rewrites
+### MCP quickstart: re-dub a file into one of your voices
+
+1. Install with MCP and start the engine (the MCP endpoint lives on the engine, so `start` or `engine` must be running):
+
+   ```bash
+   ./install.sh --mcp              # on an existing install this just adds the MCP extra
+   .venv/bin/voice-tts-admin start
+   ```
+
+2. In a second terminal, register it with Claude Code (once), then restart Claude Code or run `/mcp` to check that
+   `voice-tts` is connected:
+
+   ```bash
+   .venv/bin/voice-tts-admin mcp-add
+   ```
+
+3. Put the file in the install folder's `media/` directory (the only place `transcribe_audio` may read, unless you set
+   `TTS_MEDIA_DIRS`), and make sure the voice you want exists in the **Voices** tab.
+
+4. Ask Claude Code, for example:
+
+   > Re-dub `media/demo.mp4` in the voice "Mitch". Transcribe it, keep the wording, and write the result to `media/demo-dubbed.mp4`.
+
+Behind the scenes the agent calls `transcribe_audio` for timed segments, `synthesize_segments` with
+`max_duration = end - start` per cue, then places the clips at their start times and muxes them over the original video
+with `ffmpeg`. Note that this is transcribe-then-speak, not voice conversion: the original delivery, background sound
+and music are replaced by the new voice. Add instructions like "translate", "tighten the script" or "keep the original
+audio quietly underneath" as you like.
+
+Another typical request: *"Replace the narration in `media/demo.mp4` with my voice."* The agent transcribes the file, rewrites
 the text if you ask it to, synthesizes each segment with `max_duration = end - start`, then places the clips at their start
 times and muxes them into the video with `ffmpeg`. `transcribe_audio` only reads files inside `media/` (or the folders in
 `TTS_MEDIA_DIRS`); from another machine upload the file with `POST /transcribe` instead. Generated clips are served at

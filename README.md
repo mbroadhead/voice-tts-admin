@@ -16,15 +16,30 @@ browser ──HTTPS──> admin (UI + /api, passkeys, sessions) ──HTTP + be
 
 ## Quick start
 
-```bash
-git clone <this repo> && cd voice-tts-admin
-./install.sh
-```
+1. **Install** (one time, about 5 GB of models; re-running is safe):
 
-`install.sh` does everything inside the folder: downloads `uv`, a private Python 3.12, PyTorch and the engine,
-downloads the models (about 5 GB), creates an API token, runs a self-check (`doctor`) and prints a one-time passkey link. It does not leave anything running: it ends by showing
-the command to start it (`.venv/bin/voice-tts-admin start`). Start that, open the link, create a passkey, then open the
-**Voices** tab to add your first voice. Re-running is safe.
+   ```bash
+   git clone <this repo> && cd voice-tts-admin
+   ./install.sh
+   ```
+
+   It downloads everything into the folder, runs a self-check (`doctor`), and prints a one-time passkey link.
+   **It does not start anything.** Nothing is running when it finishes.
+
+2. **Start the engine and the admin** (one command; keep this terminal open, Ctrl-C stops both):
+
+   ```bash
+   .venv/bin/voice-tts-admin start
+   ```
+
+   The engine loads its model first (minutes the first time, seconds after). Give it a moment before opening the admin.
+
+3. **Create your passkey**: open the one-time link `install.sh` printed (valid 24 h). Lost it? Run
+   `.venv/bin/voice-tts-admin setup-link` for a new one. After that, sign in at <http://localhost:8800>.
+
+4. **Add a voice**: open the **Voices** tab, record or upload a clip, then use **Speak**.
+
+To have it start automatically at login instead of running `start` by hand, install with `./install.sh --service`.
 
 Requirements: Apple Silicon Mac with 16 GB of unified memory or more (8 GB is too tight), `ffmpeg` (the installer runs
 `brew install ffmpeg` if Homebrew is present), about 15 GB of free disk. Linux x86_64 works too.
